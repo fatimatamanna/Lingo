@@ -6,9 +6,8 @@ backend/data/
 # Secrets (any .env anywhere in the repo)
 .env
 
-# whisper.cpp standalone test build, test recordings, and results
+# whisper.cpp standalone test build and results
 build-whisper/
-test-audio/
 whisper-results.md
 
 # Frontend
