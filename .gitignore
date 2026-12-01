@@ -8,7 +8,6 @@ backend/data/
 
 # whisper.cpp standalone test build and results
 build-whisper/
-whisper-results.md
 
 # Frontend
 frontend/node_modules/
