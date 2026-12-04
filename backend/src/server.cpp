@@ -1,4 +1,6 @@
+
 #include "lingo/server.h"
+#include "PronunciationRoutes.h" // Added for pronunciation
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
@@ -9,6 +11,8 @@ void register_routes(httplib::Server& server) {
     server.Get("/api/health", [](const httplib::Request&, httplib::Response& res) {
         res.set_content(nlohmann::json{{"ok", true}}.dump(), "application/json");
     });
+
+    register_pronunciation_routes(server); // Register pronunciation API
 }
 
 }  // namespace lingo
