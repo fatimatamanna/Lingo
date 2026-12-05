@@ -18,3 +18,7 @@ frontend/dist/
 # Editor / OS
 .vscode/
 .DS_Store
+
+#Dataset 
+data/
+
