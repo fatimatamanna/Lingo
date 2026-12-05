@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import VocabularyPractice from './pronunciation/VocabularyPractice.jsx'
 
 function App() {
   // 'checking' -> 'connected' | 'offline'
@@ -24,9 +25,10 @@ function App() {
   }[status]
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-4">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-4 px-4 py-8">
       <h1 className="text-5xl font-bold">Lingo</h1>
       <p className={`text-lg ${color}`}>{message}</p>
+      <VocabularyPractice />
     </main>
   )
 }

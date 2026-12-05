@@ -8,7 +8,7 @@ export default defineConfig({
   server: {
     // Forward /api/* to the C++ backend so the browser sees one origin (no CORS).
     proxy: {
-      '/api': 'http://localhost:8080',
+      '/api': 'http://127.0.0.1:8080',
     },
   },
 })
