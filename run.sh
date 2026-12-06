@@ -15,8 +15,26 @@ if [ ! -f "$BACKEND/third_party/whisper.cpp/CMakeLists.txt" ]; then
 fi
 
 # --- Backend -----------------------------------------------------------------
-cmake -S "$BACKEND" -B "$BACKEND/build" -DCMAKE_BUILD_TYPE=Release
-cmake --build "$BACKEND/build" --config Release --parallel
+CMAKE="$(command -v cmake || true)"
+if [ -z "$CMAKE" ]; then
+  for candidate in "$BACKEND"/build/tools/cmake-*/bin/cmake "$BACKEND"/build/tools/cmake-*/bin/cmake.exe; do
+    if [ -x "$candidate" ]; then CMAKE="$candidate"; break; fi
+  done
+fi
+if [ -z "$CMAKE" ]; then
+  echo "CMake is missing. See README.md for installation instructions." >&2
+  exit 1
+fi
+
+if [ -f "$BACKEND/build/CMakeCache.txt" ] && command -v cygpath >/dev/null 2>&1; then
+  compiler="$(sed -nE 's#^CMAKE_CXX_COMPILER:FILEPATH=(.+/(c\+\+|g\+\+)\.exe)\r?$#\1#p' "$BACKEND/build/CMakeCache.txt")"
+  if [ -n "$compiler" ]; then
+    export PATH="$(cygpath -u "$(dirname "$compiler")"):$PATH"
+  fi
+fi
+
+"$CMAKE" -S "$BACKEND" -B "$BACKEND/build" -DCMAKE_BUILD_TYPE=Release
+"$CMAKE" --build "$BACKEND/build" --config Release --parallel
 
 # Make/Ninja put the binary in build/; Visual Studio and Xcode put it in build/Release/.
 SERVER_EXE=""

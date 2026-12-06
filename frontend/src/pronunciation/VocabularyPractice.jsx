@@ -1,92 +1,206 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import PronunciationPractice from './PronunciationPractice.jsx'
+import { historyForApi, recordAttempt, request, selectWord, updateProgress, watchProgress } from './progress.js'
 
-const historyKey = 'lingo.hindiPracticeHistory'
+function SentenceContext({ exercise, onRecording, busy, feedback, onContinue }) {
+  const [meaning, setMeaning] = useState(exercise.meaning ?? '')
+  const [translationStatus, setTranslationStatus] = useState('')
+  const [translating, setTranslating] = useState(false)
+  const sentence = exercise.sentence.replace('____', () => exercise.hindi)
 
-function readHistory() {
-  const value = localStorage.getItem(historyKey)
-  try {
-    const history = JSON.parse(value)
-    return Array.isArray(history) ? history.filter((word) => typeof word === 'string') : []
-  } catch {
-    return []
+  async function translate() {
+    setTranslating(true)
+    setTranslationStatus('')
+    try {
+      const { translation } = await request('translate', { text: sentence, direction: 'hi-en' })
+      setMeaning(translation)
+    } catch (error) {
+      setTranslationStatus(error.message)
+    } finally {
+      setTranslating(false)
+    }
   }
+
+  return (
+    <div className="w-full space-y-4 text-center">
+      <PronunciationPractice word={{ hindi: sentence }} sentence busy={busy} onRecording={onRecording} />
+      {feedback && <p role="status">{feedback}</p>}
+      {meaning ? (
+        <p className="rounded-xl bg-teal-50 p-4"><strong>English meaning</strong><br />{meaning}</p>
+      ) : (
+        <button type="button" disabled={translating} onClick={translate}>Translate the sentence</button>
+      )}
+      {translationStatus && <p role="alert">{translationStatus}</p>}
+      <button type="button" disabled={busy} onClick={onContinue}>Continue</button>
+    </div>
+  )
 }
 
-export default function VocabularyPractice() {
-  const [round, setRound] = useState(0)
-  const [result, setResult] = useState(null)
-  const [storageError, setStorageError] = useState(false)
-  const seenThisSession = useRef(new Set())
-
-  const getHistory = useCallback(() => {
-    try {
-      return new Set([...readHistory(), ...seenThisSession.current])
-    } catch {
-      setStorageError(true)
-      return new Set(seenThisSession.current)
-    }
-  }, [])
+export default function VocabularyPractice({ reviewId = '' }) {
+  const slot = reviewId ? 'replay' : 'active'
+  const [progress, setProgress] = useState(null)
+  const [busy, setBusy] = useState(true)
+  const [error, setError] = useState('')
+  const [feedback, setFeedback] = useState('')
+  const pending = useRef(false)
 
   useEffect(() => {
     const controller = new AbortController()
-
-    async function loadWords() {
-      try {
-        const response = await fetch('/api/practice/words', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ history: [...getHistory()] }),
-          signal: controller.signal,
-        })
-        const data = await response.json().catch(() => null)
-        if (!response.ok) {
-          throw new Error(data?.error || 'Could not load practice words. Check that the backend is running.')
-        }
-        if (!Array.isArray(data?.words)) {
-          throw new Error('The backend returned an invalid practice batch.')
-        }
-        if (!controller.signal.aborted) setResult({ words: data.words })
-      } catch (error) {
-        if (!controller.signal.aborted) setResult({ error: error.message })
+    const unwatch = watchProgress((updated) => {
+      setProgress(updated)
+      setFeedback('')
+      setError('')
+    })
+    async function open(current) {
+      if (!reviewId) return current.active ? current : selectWord(current, controller.signal)
+      if (current.replay?.word.id === reviewId && current.replay.stage !== 'complete') return current
+      if (!(Object.hasOwn(current.history, reviewId) && current.history[reviewId].mistakes > 0)) {
+        throw new Error('Choose a word from your practice history.')
       }
+      const review = await request('review', { word: reviewId, history: {} }, { signal: controller.signal })
+      return { ...current, replay: { word: review.exercises[0], stage: 'learn' } }
     }
+    updateProgress(null, open, controller.signal)
+      .then((updated) => { if (updated) setProgress(updated) })
+      .catch((failure) => { if (!controller.signal.aborted) setError(failure.message) })
+      .finally(() => { if (!controller.signal.aborted) setBusy(false) })
+    return () => {
+      controller.abort()
+      unwatch()
+    }
+  }, [reviewId])
 
-    loadWords()
-    return () => controller.abort()
-  }, [round, getHistory])
-
-  function startRound() {
-    setResult(null)
-    setRound((current) => current + 1)
+  async function commit(change) {
+    if (pending.current) return
+    pending.current = true
+    setBusy(true)
+    setError('')
+    setFeedback('')
+    let message = ''
+    try {
+      const updated = await updateProgress(progress?.revision ?? null, async (current) => {
+        const result = await change(current, current[slot])
+        message = result.message || ''
+        return result.progress
+      })
+      setProgress(updated)
+      setFeedback(message)
+    } catch (failure) {
+      setError(failure.message)
+    } finally {
+      pending.current = false
+      setBusy(false)
+    }
   }
 
-  const rememberWord = useCallback((hindi) => {
-    if (seenThisSession.current.has(hindi)) return
-    seenThisSession.current.add(hindi)
-    try {
-      localStorage.setItem(historyKey, JSON.stringify([...getHistory()]))
-    } catch {
-      setStorageError(true)
-    }
-  }, [getHistory])
+  function setStage(stage) {
+    return commit((current, active) => ({ progress: { ...current, [slot]: { ...active, stage } } }))
+  }
+
+  function checkRecording(pcm, sentence = false) {
+    return commit(async (current, active) => {
+      const word = sentence ? active.review.exercises[active.index] : active.word
+      const target = sentence ? word.sentence.replace('____', () => word.hindi) : word.hindi
+      const path = `pronunciation?word=${encodeURIComponent(target)}${sentence ? '&kind=sentence' : ''}`
+      const { correct, heard } = await request(path, pcm, { raw: true })
+      const updated = recordAttempt(current, word, Boolean(heard && !correct), Math.round(pcm.byteLength / 32))
+      if (correct && !sentence) {
+        return { progress: { ...updated, [slot]: { ...active, stage: 'prepare' } } }
+      }
+      return {
+        progress: updated,
+        message: correct ? 'Sentence recognized!' : heard
+          ? `Heard “${heard.trim()}”. Listen and try again.`
+          : 'No speech was detected. Try recording again.',
+      }
+    })
+  }
+
+  function startSentences() {
+    return commit(async (current, active) => {
+      const review = await request('review', { word: active.word.id, history: reviewId ? {} : historyForApi(current) })
+      return { progress: { ...current, [slot]: { ...active, stage: 'sentences', review, index: 0 } } }
+    })
+  }
+
+  function answerSentence(choice) {
+    return commit((current, active) => {
+      const exercise = active.review.exercises[active.index]
+      if (choice.id !== exercise.id) {
+        return { progress: recordAttempt(current, exercise, true), message: 'Try another word for this sentence.' }
+      }
+      return { progress: { ...current, [slot]: { ...active, filled: true } } }
+    })
+  }
+
+  function continueSentence() {
+    return commit((current, active) => {
+      if (active.index + 1 < active.review.exercises.length) {
+        return { progress: { ...current, [slot]: { ...active, index: active.index + 1, filled: false } } }
+      }
+      const id = active.word.id
+      return {
+        progress: {
+          ...current,
+          [slot]: { word: active.word, stage: 'complete' },
+          history: { ...current.history, [id]: { ...current.history[id], completed: true } },
+        },
+      }
+    })
+  }
+
+  const active = progress?.[slot]
+  const exercise = active?.review?.exercises[active.index]
+  const learning = active?.stage === 'learn'
 
   return (
-    <section className="flex w-full max-w-lg flex-col items-center gap-4 practice" aria-labelledby="practice-heading">
-      <h2 id="practice-heading" className="text-2xl font-semibold">Hindi vocabulary practice</h2>
-      {storageError && <p role="alert">Could not save your practice history in this browser.</p>}
-      {!result ? (
-        <p role="status">Loading practice words...</p>
-      ) : result.error ? (
-        <>
-          <p role="alert">{result.error}</p>
-          <button type="button" onClick={startRound}>Retry</button>
-        </>
-      ) : result.words.length === 0 ? (
-        <p role="status">You've seen all available practice words.</p>
-      ) : (
-        <PronunciationPractice words={result.words} onWordShown={rememberWord} onPracticeAgain={startRound} />
+    <section className="flex w-full flex-col items-center gap-4 practice" aria-labelledby="practice-heading">
+      <h2 id="practice-heading" className="text-2xl font-semibold">{reviewId ? 'Word review' : 'Hindi practice'}</h2>
+      {!progress && busy && <p role="status">Loading a practice word…</p>}
+      {!active && error && (reviewId ? <a href="#history">Open practice history</a> : (
+        <button type="button" onClick={() => window.location.reload()}>Retry</button>
+      ))}
+      {!reviewId && progress?.exhausted && <p role="status">You’ve finished all available practice words.</p>}
+      {(learning || active?.stage === 'pronounce') && (
+        <PronunciationPractice key={active.word.id} word={active.word} busy={busy} learning={learning}
+          onFlip={() => setStage(learning ? 'pronounce' : 'learn')} onRecording={checkRecording} />
       )}
+      {active?.stage === 'prepare' && (
+        <>
+          <p role="status">Correct pronunciation!</p>
+          <button type="button" disabled={busy} onClick={startSentences}>Practice sentences</button>
+        </>
+      )}
+      {exercise && !active.filled && (
+        <article className="w-full rounded-xl border border-gray-300 p-6 text-center">
+          <p>Sentence {active.index + 1} of {active.review.exercises.length}</p>
+          <h3 className="mt-2 font-semibold">Choose the word that completes the sentence</h3>
+          <p className="my-4 text-xl" lang="hi">{exercise.sentence}</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            {active.review.choices.map((choice) => (
+              <button type="button" key={choice.id} disabled={busy} onClick={() => answerSentence(choice)}>
+                <span lang="hi">{choice.hindi}</span> <span>({choice.romanized})</span>
+              </button>
+            ))}
+          </div>
+        </article>
+      )}
+      {exercise && active.filled && (
+        <SentenceContext key={exercise.id} exercise={exercise} busy={busy} feedback={feedback}
+          onRecording={(pcm) => checkRecording(pcm, true)} onContinue={continueSentence} />
+      )}
+      {active?.stage === 'complete' && (
+        <>
+          <p role="status">{reviewId ? 'Review complete!' : 'Lesson complete!'}</p>
+          {reviewId ? <a href="#history">Back to history</a> : (
+            <button type="button" disabled={busy} onClick={() => commit(async (current) => ({
+              progress: await selectWord(current),
+            }))}>Next word</button>
+          )}
+        </>
+      )}
+      {feedback && !active?.filled && <p role="status">{feedback}</p>}
+      {error && <p role="alert">{error}</p>}
     </section>
   )
 }
