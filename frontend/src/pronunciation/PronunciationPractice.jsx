@@ -128,23 +128,23 @@ export default function PronunciationPractice({ word, busy, onRecording, learnin
   }
 
   return (
-    <article className="w-full rounded-xl border border-gray-300 p-6 text-center">
+    <article className="practice-card w-full">
       {learning ? (
         <>
-          <h3 className="text-4xl font-bold" lang="hi-Latn">{word.romanized}</h3>
-          <p className="mt-2">{word.english}</p>
+          <h3 className="break-words text-4xl font-bold tracking-tight text-violet-950 sm:text-5xl" lang="hi-Latn">{word.romanized}</h3>
+          <p className="mx-auto mt-3 max-w-md text-slate-700">{word.english}</p>
         </>
       ) : (
-        <h3 className={sentence ? 'text-xl font-semibold' : 'text-4xl font-bold'} lang="hi">{word.hindi}</h3>
+        <h3 className={sentence ? 'text-2xl leading-relaxed font-semibold text-violet-950' : 'break-words text-4xl font-bold text-violet-950 sm:text-5xl'} lang="hi">{word.hindi}</h3>
       )}
       <div className="mt-5 flex flex-wrap justify-center gap-2">
         <button type="button" onClick={listen} disabled={busy || status !== 'idle'}>Listen</button>
         {learning ? (
-          <button type="button" onClick={onFlip} disabled={busy}>Flip to practice</button>
+          <button className="primary" type="button" onClick={onFlip} disabled={busy}>Flip to practice</button>
         ) : status === 'recording' ? (
-          <button type="button" onClick={() => recording.current?.stop()}>Stop and check</button>
+          <button className="primary" type="button" onClick={() => recording.current?.stop()}>Stop and check</button>
         ) : (
-          <button type="button" onClick={start} disabled={busy || status !== 'idle'}>{sentence ? 'Say the sentence' : 'Say the word'}</button>
+          <button className="primary" type="button" onClick={start} disabled={busy || status !== 'idle'}>{sentence ? 'Say the sentence' : 'Say the word'}</button>
         )}
         {!learning && onFlip && (
           <button type="button" onClick={onFlip} disabled={busy || status !== 'idle'}>Back to Roman Hindi</button>

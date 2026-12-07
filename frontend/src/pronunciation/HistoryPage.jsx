@@ -21,14 +21,14 @@ export default function HistoryPage() {
 
   return (
     <section className="practice w-full space-y-4" aria-labelledby="history-heading">
-      <h2 id="history-heading" className="text-2xl font-semibold">Mistake history</h2>
-      {data.error && <p role="alert">{data.error}</p>}
-      {!data.error && !words.length && <p>Words you miss in practice will appear here.</p>}
+      <h1 id="history-heading" className="page-heading">Mistake history</h1>
+      {data.error && <p className="notice" role="alert">{data.error}</p>}
+      {!data.error && !words.length && <p className="notice">Words you miss in practice will appear here.</p>}
       {!!words.length && (
         <>
-          <label className="flex flex-wrap items-center gap-2">
+          <label className="panel flex flex-wrap items-center gap-3 text-sm font-semibold">
             Sort by
-            <select className="rounded-lg border border-gray-400 p-2" value={sort}
+            <select className="field" value={sort}
               onChange={(event) => { setSort(event.target.value); setLimit(25) }}>
               <option value="mistakes">Most incorrect answers</option>
               <option value="speechAttempts">Most speaking attempts</option>
@@ -37,15 +37,15 @@ export default function HistoryPage() {
           </label>
           <ul className="space-y-3">
             {words.slice(0, limit).map(([id, item]) => (
-              <li key={id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-300 bg-white p-4">
-                <div>
-                  <h3 className="text-xl font-semibold" lang="hi">{id}</h3>
-                  {item.romanized && <p lang="hi-Latn">{item.romanized}</p>}
+              <li key={id} className="panel flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 break-words">
+                  <h2 className="text-xl font-bold text-violet-950" lang="hi">{id}</h2>
+                  {item.romanized && <p className="text-violet-800" lang="hi-Latn">{item.romanized}</p>}
                   <p className="text-sm text-gray-700">
                     {item.mistakes} incorrect · {item.speechAttempts ?? 0} recordings · {((item.audioMs ?? 0) / 1000).toFixed(1)}s recorded
                   </p>
                 </div>
-                <a href={`#practice?review=${encodeURIComponent(id)}`} className="rounded-lg border border-gray-400 px-3 py-2 hover:bg-gray-100">
+                <a href={`#practice?review=${encodeURIComponent(id)}`} className="action">
                   Practice again <span className="sr-only">{id}</span>
                 </a>
               </li>

@@ -31,20 +31,26 @@ export default function App() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-2xl flex-col items-center gap-6 px-4 py-8">
-      <h1 className="text-4xl font-bold text-teal-950">Lingo</h1>
-      <nav className="flex flex-wrap justify-center gap-2" aria-label="Main navigation">
-        {pages.map(([id, name]) => (
-          <a key={id} href={`#${id}`} aria-current={page === id ? 'page' : undefined}
-            className={`rounded-lg px-3 py-2 font-medium ${page === id ? 'bg-teal-800 text-white' : 'hover:bg-teal-50'}`}>
-            {name}
-          </a>
-        ))}
-      </nav>
-      {page === 'practice' && <VocabularyPractice key={reviewId} reviewId={reviewId} />}
-      {page === 'dictionary' && <DictionaryPage openTranslation={openTranslation} />}
-      {page === 'translate' && <TranslationPage draft={draft} />}
-      {page === 'history' && <HistoryPage />}
-    </main>
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <header className="border-b border-violet-100 bg-white">
+        <div className="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+          <a className="text-2xl font-black tracking-tight text-violet-800" href="#practice">Lingo</a>
+          <nav className="flex flex-wrap gap-1" aria-label="Main navigation">
+            {pages.map(([id, name]) => (
+              <a key={id} href={`#${id}`} aria-current={page === id ? 'page' : undefined}
+                className={`rounded-lg px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-violet-600 ${page === id ? 'bg-violet-100 text-violet-950' : 'text-slate-600 hover:bg-violet-50'}`}>
+                {name}
+              </a>
+            ))}
+          </nav>
+        </div>
+      </header>
+      <main className="mx-auto max-w-2xl px-4 py-7 sm:px-6 sm:py-10">
+        {page === 'practice' && <VocabularyPractice key={reviewId} reviewId={reviewId} />}
+        {page === 'dictionary' && <DictionaryPage openTranslation={openTranslation} />}
+        {page === 'translate' && <TranslationPage draft={draft} />}
+        {page === 'history' && <HistoryPage />}
+      </main>
+    </div>
   )
 }

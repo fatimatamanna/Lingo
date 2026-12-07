@@ -26,12 +26,12 @@ function SentenceContext({ exercise, onRecording, busy, feedback, onContinue }) 
       <PronunciationPractice word={{ hindi: sentence }} sentence busy={busy} onRecording={onRecording} />
       {feedback && <p role="status">{feedback}</p>}
       {meaning ? (
-        <p className="rounded-xl bg-teal-50 p-4"><strong>English meaning</strong><br />{meaning}</p>
+        <p className="notice"><strong>English meaning</strong><br />{meaning}</p>
       ) : (
         <button type="button" disabled={translating} onClick={translate}>Translate the sentence</button>
       )}
       {translationStatus && <p role="alert">{translationStatus}</p>}
-      <button type="button" disabled={busy} onClick={onContinue}>Continue</button>
+      <button className="primary" type="button" disabled={busy} onClick={onContinue}>Continue</button>
     </div>
   )
 }
@@ -152,10 +152,18 @@ export default function VocabularyPractice({ reviewId = '' }) {
   const active = progress?.[slot]
   const exercise = active?.review?.exercises[active.index]
   const learning = active?.stage === 'learn'
+  const step = learning ? 1 : active?.stage === 'pronounce' ? 2 : 3
+  const stepLabel = ['Learn the word', 'Practice speaking', 'Use the word in context'][step - 1]
 
   return (
-    <section className="flex w-full flex-col items-center gap-4 practice" aria-labelledby="practice-heading">
-      <h2 id="practice-heading" className="text-2xl font-semibold">{reviewId ? 'Word review' : 'Hindi practice'}</h2>
+    <section className="practice space-y-5" aria-labelledby="practice-heading">
+      <h1 id="practice-heading" className="page-heading">{reviewId ? 'Word review' : 'Pronunciation Practice'}</h1>
+      {active && active.stage !== 'complete' && (
+        <div className="space-y-2">
+          <p id="lesson-stage" className="text-sm font-semibold text-slate-700">{stepLabel}</p>
+          <progress aria-labelledby="lesson-stage" className="lesson-progress" max={3} value={step} />
+        </div>
+      )}
       {!progress && busy && <p role="status">Loading a practice word…</p>}
       {!active && error && (reviewId ? <a href="#history">Open practice history</a> : (
         <button type="button" onClick={() => window.location.reload()}>Retry</button>
@@ -166,16 +174,16 @@ export default function VocabularyPractice({ reviewId = '' }) {
           onFlip={() => setStage(learning ? 'pronounce' : 'learn')} onRecording={checkRecording} />
       )}
       {active?.stage === 'prepare' && (
-        <>
-          <p role="status">Correct pronunciation!</p>
-          <button type="button" disabled={busy} onClick={startSentences}>Practice sentences</button>
-        </>
+        <div className="practice-card space-y-4">
+          <p className="text-xl font-bold text-violet-950" role="status">Correct pronunciation!</p>
+          <button className="primary" type="button" disabled={busy} onClick={startSentences}>Practice sentences</button>
+        </div>
       )}
       {exercise && !active.filled && (
-        <article className="w-full rounded-xl border border-gray-300 p-6 text-center">
-          <p>Sentence {active.index + 1} of {active.review.exercises.length}</p>
-          <h3 className="mt-2 font-semibold">Choose the word that completes the sentence</h3>
-          <p className="my-4 text-xl" lang="hi">{exercise.sentence}</p>
+        <article className="practice-card">
+          <p className="text-sm font-medium text-violet-800">Sentence {active.index + 1} of {active.review.exercises.length}</p>
+          <h2 className="mt-2 font-semibold">Choose the word that completes the sentence</h2>
+          <p className="my-5 text-2xl leading-relaxed text-violet-950" lang="hi">{exercise.sentence}</p>
           <div className="flex flex-wrap justify-center gap-2">
             {active.review.choices.map((choice) => (
               <button type="button" key={choice.id} disabled={busy} onClick={() => answerSentence(choice)}>
@@ -190,17 +198,17 @@ export default function VocabularyPractice({ reviewId = '' }) {
           onRecording={(pcm) => checkRecording(pcm, true)} onContinue={continueSentence} />
       )}
       {active?.stage === 'complete' && (
-        <>
-          <p role="status">{reviewId ? 'Review complete!' : 'Lesson complete!'}</p>
-          {reviewId ? <a href="#history">Back to history</a> : (
-            <button type="button" disabled={busy} onClick={() => commit(async (current) => ({
+        <div className="practice-card space-y-4">
+          <p className="text-xl font-bold text-violet-950" role="status">{reviewId ? 'Review complete!' : 'Lesson complete!'}</p>
+          {reviewId ? <a className="action primary" href="#history">Back to history</a> : (
+            <button className="primary" type="button" disabled={busy} onClick={() => commit(async (current) => ({
               progress: await selectWord(current),
             }))}>Next word</button>
           )}
-        </>
+        </div>
       )}
-      {feedback && !active?.filled && <p role="status">{feedback}</p>}
-      {error && <p role="alert">{error}</p>}
+      {feedback && !active?.filled && <p className="notice" role="status">{feedback}</p>}
+      {error && <p className="notice" role="alert">{error}</p>}
     </section>
   )
 }

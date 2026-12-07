@@ -27,20 +27,20 @@ export function DictionaryPage({ openTranslation }) {
 
   return (
     <section className="practice w-full space-y-4" aria-labelledby="dictionary-heading">
-      <h2 id="dictionary-heading" className="text-2xl font-semibold">Dictionary</h2>
-      <form className="space-y-2" onSubmit={search}>
-        <label htmlFor="lookup" className="block">Hindi word, Roman Hindi, or English meaning</label>
+      <h1 id="dictionary-heading" className="page-heading">Dictionary</h1>
+      <form className="panel space-y-3" onSubmit={search}>
+        <label htmlFor="lookup" className="block text-sm font-semibold">Hindi word, Roman Hindi, or English meaning</label>
         <div className="flex flex-wrap gap-2">
-          <input id="lookup" className="min-w-0 flex-1 rounded-lg border border-gray-400 p-2" type="search"
+          <input id="lookup" className="field flex-1" type="search"
             value={query} maxLength={128} required onChange={(event) => setQuery(event.target.value)} />
-          <button disabled={busy || !query.trim()}>Search</button>
+          <button className="primary" disabled={busy || !query.trim()}>Search</button>
         </div>
       </form>
       {busy && <p role="status">Searching the dictionary…</p>}
-      {error && <p role="alert">{error}</p>}
+      {error && <p className="notice" role="alert">{error}</p>}
       {result && (
         <>
-          {result.suggested && <h3 className="font-semibold">Did you mean…</h3>}
+          {result.suggested && <h2 className="notice font-semibold">Did you mean…</h2>}
           {!result.words.length && <p role="status">No dictionary match for “{submitted}”.</p>}
           {(result.suggested || !result.words.length) && (
             <button type="button" onClick={() => openTranslation(submitted, hindi.test(submitted) ? 'hi-en' : 'en-hi')}>
@@ -49,16 +49,16 @@ export function DictionaryPage({ openTranslation }) {
           )}
           <ul className="space-y-3">
             {result.words.map((word) => (
-              <li key={word.id} className="rounded-xl border border-gray-300 bg-white p-4">
-                <h3 className="text-xl font-semibold" lang="hi">{word.hindi}</h3>
-                <p lang="hi-Latn">{word.romanized}</p>
+              <li key={word.id} className="panel">
+                <h2 className="text-2xl font-bold text-violet-950" lang="hi">{word.hindi}</h2>
+                <p className="text-sm font-medium text-violet-800" lang="hi-Latn">{word.romanized}</p>
                 {word.english ? <p className="mt-2">{word.english}</p> : (
                   <button className="mt-2" type="button" onClick={() => openTranslation(word.hindi, 'hi-en')}>
                     Translate word
                   </button>
                 )}
                 {word.example && (
-                  <div className="mt-3 border-t border-gray-200 pt-3">
+                  <div className="notice mt-4">
                     <p lang="hi">{word.example}</p>
                     {word.meaning ? (
                       <p className="mt-1 text-gray-700">{word.meaning}</p>
@@ -101,27 +101,27 @@ export function TranslationPage({ draft }) {
 
   return (
     <section className="practice w-full space-y-4" aria-labelledby="translate-heading">
-      <h2 id="translate-heading" className="text-2xl font-semibold">Translate</h2>
-      <form onSubmit={translate} className="space-y-3">
-        <label className="flex flex-wrap items-center gap-2">
+      <h1 id="translate-heading" className="page-heading">Translate</h1>
+      <form onSubmit={translate} className="panel space-y-3">
+        <label className="flex flex-wrap items-center gap-3 text-sm font-semibold">
           Direction
-          <select className="rounded-lg border border-gray-400 p-2" value={direction}
+          <select className="field" value={direction}
             onChange={(event) => { setDirection(event.target.value); setResult(null) }} disabled={busy}>
             <option value="hi-en">Hindi to English</option>
             <option value="en-hi">English to Hindi</option>
           </select>
         </label>
-        <label htmlFor="translation-text" className="block">Text to translate</label>
-        <textarea id="translation-text" className="w-full rounded-lg border border-gray-400 p-3"
+        <label htmlFor="translation-text" className="block text-sm font-semibold">Text to translate</label>
+        <textarea id="translation-text" className="field block w-full resize-y"
           value={text} onChange={(event) => setText(event.target.value)} maxLength={1300} rows={4} required lang={direction === 'hi-en' ? 'hi' : 'en'} />
-        <button disabled={busy || !text.trim()}>Translate</button>
+        <button className="primary" disabled={busy || !text.trim()}>Translate</button>
       </form>
       {busy && <p role="status">Translating…</p>}
-      {error && <p role="alert">{error}</p>}
+      {error && <p className="notice" role="alert">{error}</p>}
       {result && (
-        <div className="rounded-xl border border-gray-300 bg-white p-4" role="status">
-          <h3 className="font-semibold">{result.source === 'dictionary' ? 'Dictionary translation' : 'Machine translation'}</h3>
-          <p className="mt-2 whitespace-pre-wrap break-words" lang={direction === 'hi-en' ? 'en' : 'hi'}>{result.translation}</p>
+        <div className="notice" role="status">
+          <h2 className="font-semibold">{result.source === 'dictionary' ? 'Dictionary translation' : 'Machine translation'}</h2>
+          <p className="mt-2 text-lg whitespace-pre-wrap break-words" lang={direction === 'hi-en' ? 'en' : 'hi'}>{result.translation}</p>
         </div>
       )}
     </section>
