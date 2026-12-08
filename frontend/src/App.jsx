@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react'
 import { DictionaryPage, TranslationPage } from './ReferencePages.jsx'
 import HistoryPage from './pronunciation/HistoryPage.jsx'
 import VocabularyPractice from './pronunciation/VocabularyPractice.jsx'
+import Dashboard from './progress/Dashboard.jsx'
 
 const pages = [
   ['practice', 'Practice'],
   ['dictionary', 'Dictionary'],
   ['translate', 'Translate'],
   ['history', 'History'],
+  ['dashboard', 'Dashboard'],
 ]
 
 function readRoute() {
@@ -50,6 +52,7 @@ export default function App() {
         {page === 'dictionary' && <DictionaryPage openTranslation={openTranslation} />}
         {page === 'translate' && <TranslationPage draft={draft} />}
         {page === 'history' && <HistoryPage />}
+        {page === 'dashboard' && <Dashboard />}
       </main>
     </div>
   )
