@@ -11,7 +11,7 @@ export async function transcribe(wavBlob, { expected, signal } = {}) {
     response = await fetch('/api/transcribe', { method: 'POST', body: form, signal })
   } catch (error) {
     if (error.name === 'AbortError') throw error
-    throw new Error('Could not reach the Lingo backend. Is ./run.sh running?')
+    throw new Error('Could not reach the Lingo backend. Is ./run.sh running?', { cause: error })
   }
   const data = await response.json().catch(() => null)
   if (!response.ok || !data) {
