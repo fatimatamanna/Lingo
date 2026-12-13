@@ -5,6 +5,7 @@
 #include <whisper.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <thread>
@@ -12,6 +13,8 @@
 
 namespace lingo {
 namespace {
+
+constexpr float kSilencePeak = 0.02f;
 
 std::string trim(const std::string& text) {
     const auto first = text.find_first_not_of(" \t\r\n");
@@ -57,6 +60,15 @@ Transcript SpeechRecognizer::transcribe(const std::vector<float>& samples) {
         throw EmptyAudioError("The recording is empty.");
     }
 
+    Transcript result;
+    result.audioSeconds = static_cast<double>(samples.size()) / kWhisperSampleRate;
+
+    // On silence whisper makes words up ("आप आप आप ..."). If nothing is louder
+    // than 2% of full scale, nobody spoke: return an empty transcript.
+    float peak = 0.0f;
+    for (float s : samples) peak = std::max(peak, std::abs(s));
+    if (peak < kSilencePeak) return result;
+
     // whisper.cpp warns about and can mishandle clips under one second; pad with silence.
     std::vector<float> padded;
     const std::vector<float>* input = &samples;
@@ -94,9 +106,7 @@ Transcript SpeechRecognizer::transcribe(const std::vector<float>& samples) {
         text += whisper_full_get_segment_text(context_.get(), i);
     }
 
-    Transcript result;
     result.text = trim(text);
-    result.audioSeconds = static_cast<double>(samples.size()) / kWhisperSampleRate;
     return result;
 }
 

@@ -264,3 +264,25 @@ TEST(TranscribeAPI, TranscribesRealHindiAndEvaluates) {
     EXPECT_GE(evaluation.at("score").get<double>(), 0.0);
     EXPECT_FALSE(evaluation.at("feedback").get<std::string>().empty());
 }
+
+// Silence must not come back as made-up words ("आप आप आप ..."). Needs the small model.
+TEST(TranscribeAPI, SilenceGivesEmptyTranscript) {
+    auto model = find_upward("models/ggml-small.bin");
+    if (model.empty()) model = find_upward("backend/models/ggml-small.bin");
+    if (model.empty()) GTEST_SKIP() << "small model not present";
+
+    lingo::SpeechRouteOptions options;
+    options.modelPath = model;
+    SpeechServer server(std::move(options));
+
+    // Three seconds of near-silence at 48 kHz, like a muted microphone.
+    std::vector<std::int16_t> quiet(48000 * 3);
+    for (std::size_t i = 0; i < quiet.size(); ++i) quiet[i] = static_cast<std::int16_t>(i % 7 == 0 ? 20 : -20);
+    auto res = server.post({{"audio", make_wav(quiet, 48000, 1), "quiet.wav", "audio/wav"}, {"expected", "पानी", "", ""}});
+    ASSERT_TRUE(res);
+    ASSERT_EQ(res->status, 200) << res->body;
+    const auto body = nlohmann::json::parse(res->body);
+    EXPECT_EQ(body.at("transcript"), "");
+    EXPECT_EQ(body.at("evaluation").at("score"), 0);
+    EXPECT_EQ(body.at("evaluation").at("feedback"), "No speech recognized. Please try again.");
+}
