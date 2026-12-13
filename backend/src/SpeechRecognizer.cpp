@@ -67,7 +67,11 @@ Transcript SpeechRecognizer::transcribe(const std::vector<float>& samples) {
         input = &padded;
     }
 
-    whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+    // Beam search, like whisper-cli's defaults: greedy decoding misheard short Hindi
+    // words in our test clips (नमस्ते -> नमस्दे), beam search got them right.
+    whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_BEAM_SEARCH);
+    params.beam_search.beam_size = 5;
+    params.greedy.best_of = 5;
     params.language = language_.c_str();
     params.translate = false;
     params.n_threads = thread_count();
