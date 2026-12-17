@@ -16,3 +16,8 @@ frontend/dist/
 # Editor / OS
 .vscode/
 .DS_Store
+
+#Dataset 
+data/
+
+backend/build-linux/
