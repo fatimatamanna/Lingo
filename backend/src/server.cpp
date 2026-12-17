@@ -1,5 +1,7 @@
+
 #include "lingo/server.h"
 #include "lingo/dictionary.h"
+#include "PronunciationRoutes.h" // Added for pronunciation
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
@@ -223,6 +225,8 @@ void register_routes(httplib::Server& server) {
     register_practice_routes(server);
     local_post(server, "/api/practice/pronunciation", check_pronunciation, "application/octet-stream");
     register_lookup_routes(server);
+
+    register_pronunciation_routes(server); // Register pronunciation API
 }
 
 }  // namespace lingo
