@@ -3,7 +3,7 @@
 // links keep working once their pages are merged.
 //
 // `ready: false` pages show a placeholder until the owner's page is on main.
-// To plug one in: import it in src/Lingo.jsx, add it to `screens`, set ready: true.
+// To plug one in: import it in src/Lingo.jsx, add a case in renderPage(), set ready: true.
 export const pages = [
   {
     id: 'home',
@@ -28,11 +28,11 @@ export const pages = [
   },
   {
     id: 'practice',
-    label: 'Lessons',
+    label: 'Practice',
     description: 'Learn new words step by step and practice them in sentences.',
     icon: '📘',
     owner: 'Meghana',
-    ready: false,
+    ready: true,
   },
   {
     id: 'dictionary',
@@ -40,8 +40,7 @@ export const pages = [
     description: 'Look up words in Devanagari, Roman Hindi, or English.',
     icon: '📖',
     owner: 'Ria',
-    branch: 'feat/data-ria',
-    ready: false,
+    ready: true,
   },
   {
     id: 'translate',
@@ -49,8 +48,7 @@ export const pages = [
     description: 'Translate between Hindi and English.',
     icon: '🔁',
     owner: 'Ria',
-    branch: 'feat/data-ria',
-    ready: false,
+    ready: true,
   },
   {
     id: 'history',
@@ -58,8 +56,7 @@ export const pages = [
     description: 'See the words you missed and practice them again.',
     icon: '🕘',
     owner: 'Meghana',
-    branch: 'feat/data-ria',
-    ready: false,
+    ready: true,
   },
   {
     id: 'dashboard',

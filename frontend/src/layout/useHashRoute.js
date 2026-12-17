@@ -1,17 +1,19 @@
 import { useSyncExternalStore } from 'react'
 
-// Lingo has no router: the page id lives in the URL hash, e.g. #speak or
-// #practice?review=पानी (anything after "?" is left for the page to read).
+// Lingo has no router: the page lives in the URL hash, e.g. #speak or
+// #practice?review=पानी. Returns { id, params } with params as URLSearchParams.
 
 function subscribe(onChange) {
   window.addEventListener('hashchange', onChange)
   return () => window.removeEventListener('hashchange', onChange)
 }
 
-function currentPageId() {
-  return window.location.hash.slice(1).split('?')[0] || 'home'
+// The snapshot must be a string so React can compare it between renders.
+function currentHash() {
+  return window.location.hash.slice(1)
 }
 
 export function useHashRoute() {
-  return useSyncExternalStore(subscribe, currentPageId)
+  const [id, query] = useSyncExternalStore(subscribe, currentHash).split('?', 2)
+  return { id: id || 'home', params: new URLSearchParams(query) }
 }
