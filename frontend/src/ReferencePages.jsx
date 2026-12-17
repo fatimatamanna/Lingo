@@ -15,11 +15,27 @@ export function DictionaryPage({ openTranslation }) {
     setBusy(true)
     setResult(null)
     setError('')
-    setSubmitted(query.trim())
+    const term = query.trim().normalize('NFC')
+    setSubmitted(term)
     try {
-      setResult(await request('dictionary', { query: query.trim().normalize('NFC') }))
+      const matches = await request('dictionary', { query: term })
+      // Some entries use q for क़ even when learners type k.
+      const exact = matches.words.some(word =>
+        [word.romanized, word.english].some(value => value?.toLowerCase() === term.toLowerCase()))
+      if (/^k/i.test(term) && !exact) {
+        const alternate = term.toLowerCase().replace(/^k/, 'q').replace(/^qench/, 'qainch')
+        const extra = await request('dictionary', { query: alternate }).catch(() => null)
+        const variant = extra?.words.find(word => word.romanized?.toLowerCase() === alternate)
+        if (variant && !matches.words.some(word => word.hindi === variant.hindi)) {
+          matches.words.unshift(variant)
+          matches.suggested = true
+        }
+      }
+      setResult(matches)
     } catch (failure) {
-      setError(failure.message)
+      setError(failure.message === 'The local dictionary is unavailable.'
+        ? 'The dictionary couldn’t load. Your spelling hasn’t been checked. Try Search again once the local dictionary is available.'
+        : failure.message)
     } finally {
       setBusy(false)
     }
