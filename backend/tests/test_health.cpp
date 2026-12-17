@@ -54,3 +54,31 @@ TEST_F(LingoServerTest, UnknownRouteReturns404) {
     ASSERT_TRUE(res) << "request failed: " << httplib::to_string(res.error());
     EXPECT_EQ(res->status, 404);
 }
+
+TEST_F(LingoServerTest, RejectsCrossOriginLookupRequests) {
+    const httplib::Headers headers{{"Origin", "https://example.invalid"}};
+    auto res = client().Post("/api/practice/dictionary", headers, R"({"query":"water"})", "application/json");
+    ASSERT_TRUE(res);
+    EXPECT_EQ(res->status, 403);
+}
+
+TEST_F(LingoServerTest, RejectsUnexpectedContentTypesAndInvalidTranslationDirection) {
+    auto res = client().Post("/api/practice/dictionary", "query=water", "application/x-www-form-urlencoded");
+    ASSERT_TRUE(res);
+    EXPECT_EQ(res->status, 415);
+
+    res = client().Post("/api/practice/translate", R"({"text":"water","direction":"other"})", "application/json");
+    ASSERT_TRUE(res);
+    EXPECT_EQ(res->status, 400);
+}
+
+TEST_F(LingoServerTest, RejectsOversizedOrOverlyNestedLookupInputs) {
+    const auto large = nlohmann::json{{"query", std::string(400, 'a')}}.dump();
+    auto res = client().Post("/api/practice/dictionary", large, "application/json");
+    ASSERT_TRUE(res);
+    EXPECT_EQ(res->status, 400);
+
+    res = client().Post("/api/practice/dictionary", R"({"query":[[[[[[[["word"]]]]]]]]})", "application/json");
+    ASSERT_TRUE(res);
+    EXPECT_EQ(res->status, 400);
+}

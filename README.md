@@ -79,13 +79,29 @@ prints `Lingo: whisper.cpp Metal = ON`.
 ### Both
 
 `run.ps1` / `run.sh` build the backend, start it, then start the frontend; Ctrl+C stops both.
-Open http://localhost:5173. It should say **backend connected**.
+Open http://localhost:5173 to start Hindi practice.
 The first run compiles whisper.cpp and takes a few minutes.
 
 Already cloned without `--recursive`? Run `git submodule update --init --recursive`.
 
 Linux works like macOS: install `build-essential cmake nodejs npm ffmpeg` with your package
 manager instead of Homebrew.
+
+## Hindi vocabulary practice
+
+Place the HinglishKosh Safe dictionary at `data/hinglish_dictionary_v1_safe.json` in the
+project root. The lesson deck uses entries with Roman Hindi, an English definition, and a Hindi
+example sentence containing the whole word. Enable a Hindi text-to-speech voice in your browser
+or operating system for **Listen**, and grant microphone access on localhost for **Say the word**.
+The backend checks recordings locally using `backend/models/ggml-base.bin`.
+
+After a correct spoken attempt, fill in the example sentences for the current word and up to two
+previously completed words with the most mistakes. The current lesson, mistake counts, and
+completed words are saved in the browser. Wrong spoken answers and wrong sentence choices both
+count toward review. Words shown by the old version stay excluded from new draws.
+
+The app has Practice, Dictionary, Translate, and History pages. For translations beyond the
+dictionary, see the local LibreTranslate setup in [changes.md](changes.md).
 
 ## Common commands
 
