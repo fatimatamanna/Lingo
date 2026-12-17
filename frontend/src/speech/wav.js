@@ -1,7 +1,21 @@
 // MediaRecorder gives WebM/Opus (Chrome, Firefox) or MP4/AAC (Safari), which the
 // C++ backend can't decode. The browser decodes it here and sends plain 16-bit
-// PCM WAV at the recording's own rate and channel count; the backend then
-// converts that to 16 kHz mono for whisper.cpp (AudioConverter.cpp).
+// PCM WAV, already 16 kHz mono: the server caps uploads at 2 MiB (server.cpp),
+// and 30 s at 48 kHz would be 2.9 MB. The backend still converts any other WAV
+// it gets to 16 kHz mono itself (AudioConverter.cpp).
+
+const TARGET_RATE = 16000
+
+async function toMono16k(buffer) {
+  if (buffer.sampleRate === TARGET_RATE && buffer.numberOfChannels === 1) return buffer
+  const frames = Math.ceil(buffer.duration * TARGET_RATE)
+  const offline = new OfflineAudioContext(1, frames, TARGET_RATE)
+  const source = offline.createBufferSource()
+  source.buffer = buffer
+  source.connect(offline.destination) // a 1-channel destination mixes the channels down
+  source.start()
+  return offline.startRendering()
+}
 
 export async function blobToWav(blob) {
   if (!blob || blob.size === 0) throw new Error('Nothing was recorded. Try again.')
@@ -15,7 +29,7 @@ export async function blobToWav(blob) {
       throw new Error('Could not read the recording. Try again.')
     }
     if (buffer.duration < 0.3) throw new Error('That was too short. Hold the button a little longer.')
-    return encodeWav(buffer)
+    return encodeWav(await toMono16k(buffer))
   } finally {
     context.close()
   }
