@@ -4,6 +4,7 @@ import ComingSoon from './layout/ComingSoon.jsx'
 import NavBar from './layout/NavBar.jsx'
 import { findPage } from './layout/pages.js'
 import { useHashRoute } from './layout/useHashRoute.js'
+import Dashboard from './progress/Dashboard.jsx'
 import HistoryPage from './pronunciation/HistoryPage.jsx'
 import PronunciationPractice from './pronunciation/PronunciationPractice.jsx'
 import VocabularyPractice from './pronunciation/VocabularyPractice.jsx'
@@ -45,6 +46,8 @@ export default function Lingo() {
         return <TranslationPage draft={draft} />
       case 'history':
         return <HistoryPage />
+      case 'dashboard':
+        return <Dashboard />
       default:
         return <ComingSoon page={page} />
     }
