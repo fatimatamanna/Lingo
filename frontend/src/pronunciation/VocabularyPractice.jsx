@@ -107,7 +107,11 @@ export default function VocabularyPractice({ reviewId = '' }) {
     return commit(async (current, active) => {
       const word = sentence ? active.review.exercises[active.index] : active.word
       const target = sentence ? word.sentence.replace('____', () => word.hindi) : word.hindi
-      const path = `pronunciation?word=${encodeURIComponent(target)}${sentence ? '&kind=sentence' : ''}`
+      const path = `pronunciation?word=${encodeURIComponent(target)}${
+    sentence
+        ? '&kind=sentence'
+        : `&romanized=${encodeURIComponent(word.romanized || '')}`
+}`
       const { correct, heard, score, editDistance, confidence } =
     await request(path, pcm, { raw: true })
     setEvaluation({
@@ -118,7 +122,12 @@ export default function VocabularyPractice({ reviewId = '' }) {
     correct
 })
       const advice = !sentence && !correct ? wordFeedback(word, heard || '') : null
-      const updated = recordAttempt(current, word, sentence ? Boolean(heard && !correct) : Boolean(advice?.mistake), Math.round(pcm.byteLength / 32))
+      const updated = recordAttempt(
+    current,
+    word,
+    Boolean(heard?.trim()) && !correct,
+    Math.round(pcm.byteLength / 32)
+)
       if (advice) return { progress: updated, message: advice }
       if (correct && !sentence) {
         return { progress: { ...updated, [slot]: { ...active, stage: 'prepare' } } }

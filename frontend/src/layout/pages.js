@@ -1,9 +1,3 @@
-// Every page in Lingo, in nav order. The ids are the URL hashes (#speak, #practice, ...)
-// and match the ones already used on feat/data-ria and nithya-dashboard, so their
-// links keep working once their pages are merged.
-//
-// `ready: false` pages show a placeholder until the owner's page is on main.
-// To plug one in: import it in src/Lingo.jsx, add a case in renderPage(), set ready: true.
 export const pages = [
   {
     id: 'home',
@@ -12,26 +6,11 @@ export const pages = [
     ready: true,
   },
   {
-    id: 'speak',
-    label: 'Speak',
-    description: 'Record yourself saying Hindi and see what Lingo heard, with a score.',
-    icon: '🎙',
-    ready: true,
-  },
-  {
-    id: 'pronunciation',
-    label: 'Pronunciation',
-    description: 'Listen to a word, say it back, and get feedback on your pronunciation.',
-    icon: '🔊',
-    owner: 'Diya',
-    ready: true,
-  },
-  {
     id: 'practice',
     label: 'Practice',
-    description: 'Learn new words step by step and practice them in sentences.',
-    icon: '📘',
-    owner: 'Meghana',
+    description: 'Learn Hindi words, listen to pronunciations, practice speaking, receive feedback, and use words in sentences.',
+    icon: '🎙',
+    owner: 'Diya & Meghana',
     ready: true,
   },
   {
@@ -69,5 +48,10 @@ export const pages = [
 ]
 
 export function findPage(id) {
-  return pages.find((page) => page.id === id) ?? pages[0]
+  const routeId =
+    id === 'speak' || id === 'pronunciation'
+      ? 'practice'
+      : id
+
+  return pages.find((page) => page.id === routeId) ?? pages[0]
 }

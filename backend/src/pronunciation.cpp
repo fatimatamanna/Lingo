@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <thread>
 #include <vector>
+#include <unordered_map>
 
 namespace lingo {
 namespace {
@@ -93,6 +94,7 @@ void respond(httplib::Response& res, int status, const nlohmann::json& data) {
 
 void check_pronunciation(const httplib::Request& req, httplib::Response& res) {
     const auto word = req.get_param_value("word");
+    const auto romanized = req.get_param_value("romanized");
     const bool sentence = req.get_param_value("kind") == "sentence";
     if (word.empty() || word.size() > (sentence ? 1536 : 512) || req.body.size() < WHISPER_SAMPLE_RATE / 2 ||
         req.body.size() > kMaxAudioBytes || req.body.size() % 2 != 0) {
@@ -110,26 +112,78 @@ void check_pronunciation(const httplib::Request& req, httplib::Response& res) {
             respond(res, 429, {{"error", "Speech checking is busy. Try again."}});
             return;
         }
-        const bool correct = sentence ? matches_spoken_sentence(result->text, word)
-                                      : passes_word_pronunciation(result->text, word, result->confidence);
-        PronunciationEvaluator evaluator;
+                       PronunciationEvaluator evaluator;
 
-const auto evaluation = evaluator.evaluate(
+       auto evaluation = evaluator.evaluate(
     word,
     result->text
 );
 
-respond(res, 200, {
-    {"heard", result->text},
-    {"correct", correct},
-    {"score", evaluation.score},
-    {"editDistance", evaluation.editDistance},
-    {"matched", evaluation.matched},
-    {"feedback", evaluation.feedback},
-    {"confidence", result->confidence}
-});
+if (!sentence) {
+
+    // Compare another valid spelling.
+    auto checkAlternative = [&](const std::string& alternative) {
+        if (alternative.empty()) return;
+
+        const auto candidate = evaluator.evaluate(
+            alternative,
+            result->text
+        );
+
+        if (candidate.score > evaluation.score) {
+            evaluation = candidate;
+        }
+    };
+
+    // Check the dataset's Romanized spelling.
+    checkAlternative(romanized);
+
+    // Approved alternative spellings for Hindi words.
+    static const std::unordered_map<
+        std::string,
+        std::vector<std::string>
+    > alternatives = {
+        {"कैंसर", {"cancer", "kainsar", "cainser"}},
+        {"नमस्ते", {"namaste", "namastay"}},
+        {"पानी", {"paani", "pani"}},
+        {"किताब", {"kitaab", "kitab"}},
+        {"स्कूल", {"school", "skool"}},
+        {"डॉक्टर", {"doctor", "doktor", "doktar"}},
+        {"बस", {"bus", "bas"}},
+        {"टीवी", {"tv", "teevee"}},
+        {"कंप्यूटर", {"computer", "kampyutar"}},
+        {"मोबाइल", {"mobile", "mobail"}},
+        {"धन्यवाद", {"dhanyavaad", "dhanyavad"}},
+        {"चाय", {"chai", "chaay"}}
+    };
+
+    const auto it = alternatives.find(word);
+
+    if (it != alternatives.end()) {
+        for (const auto& alternative : it->second) {
+            checkAlternative(alternative);
+        }
+    }
+}
+
+        const bool correct = sentence
+            ? matches_spoken_sentence(result->text, word)
+            : evaluation.matched;
+
+        respond(res, 200, {
+            {"heard", result->text},
+            {"correct", correct},
+            {"score", evaluation.score},
+            {"editDistance", evaluation.editDistance},
+            {"matched", evaluation.matched},
+            {"feedback", evaluation.feedback},
+            {"confidence", result->confidence}
+        });
+
     } catch (const std::exception&) {
-        respond(res, 503, {{"error", "Could not check speech. Verify that the local Whisper model is installed."}});
+        respond(res, 503, {
+            {"error", "Could not check speech. Verify that the local Whisper model is installed."}
+        });
     }
 }
 
