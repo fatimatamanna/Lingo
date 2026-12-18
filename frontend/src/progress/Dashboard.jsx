@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { readProgress, watchProgress } from '../pronunciation/progress.js'
+import { hasAttempt, retryLink, readProgress, watchProgress } from '../pronunciation/progress.js'
 
-// Read the progress the Practice page saves in this browser
+// Read the shared history saved on this browser origin.
 function loadProgress() {
   try {
     return readProgress()
@@ -12,8 +12,11 @@ function loadProgress() {
 
 // Turn the saved history into the numbers the dashboard shows
 function summarize(history) {
-  const words = Object.entries(history).map(([hindi, item]) => ({
+  const words = Object.entries(history).filter(([, item]) => hasAttempt(item)).map(([hindi, item]) => ({
     hindi,
+    link: retryLink(hindi, item),
+    firstTry: item.firstTry ?? (item.completed && !item.mistakes),
+    correct: item.correctAnswers ?? Number(Boolean(item.completed)),
     romanized: item.romanized ?? '',
     completed: Boolean(item.completed),
     mistakes: item.mistakes ?? 0,
@@ -22,10 +25,11 @@ function summarize(history) {
   }))
 
   const completed = words.filter((w) => w.completed)
-  const firstTry = completed.filter((w) => w.mistakes === 0)
+  const firstTry = completed.filter((w) => w.firstTry)
 
   return {
     started: words.length,
+    correct: words.reduce((sum, w) => sum + w.correct, 0),
     completed: completed.length,
     firstTry: firstTry.length,
     stillLearning: words.length - completed.length,
@@ -62,12 +66,16 @@ export default function Dashboard() {
 
   const stats = summarize(progress.history ?? {})
   const completedPct = percent(stats.completed, stats.started)
-  const firstTryPct = percent(stats.firstTry, stats.completed)
+  const firstTryPct = percent(stats.firstTry, stats.started)
   const maxMistakes = stats.hardest[0]?.mistakes ?? 1
 
   return (
     <section className="space-y-6" aria-labelledby="dashboard-heading">
       <h1 id="dashboard-heading" className="page-heading">Your progress</h1>
+      <p className="notice">Word practice, fill-in-the-blank answers and optional sentence recordings share progress in this browser.
+        Listening alone doesn’t count. A correct retry adds a correct answer without erasing past mistakes.
+        {' '}<a href="#history" className="underline">Review mistakes</a>
+      </p>
 
       {!stats.started && (
         <p className="notice">
@@ -80,7 +88,7 @@ export default function Dashboard() {
           {/* Headline numbers */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Stat label="Words started" value={stats.started} />
-            <Stat label="Words completed" value={stats.completed} />
+            <Stat label="Correct answers" value={stats.correct} />
             <Stat label="Right on first try" value={`${firstTryPct}%`} />
             <Stat label="Mistakes" value={stats.mistakes} />
             <Stat label="Recordings" value={stats.recordings} />
@@ -90,11 +98,11 @@ export default function Dashboard() {
           {/* Completion bar */}
           <div className="panel space-y-2">
             <div className="flex justify-between text-sm font-semibold">
-              <span>Words completed</span>
+              <span>Words answered correctly at least once</span>
               <span>{stats.completed} of {stats.started} ({completedPct}%)</span>
             </div>
             <div className="h-3 rounded-full bg-violet-100" role="progressbar"
-              aria-valuenow={completedPct} aria-valuemin={0} aria-valuemax={100} aria-label="Words completed">
+              aria-valuenow={completedPct} aria-valuemin={0} aria-valuemax={100} aria-label="Words answered correctly at least once">
               <div className="h-3 rounded-full bg-violet-600" style={{ width: `${completedPct}%` }} />
             </div>
             <p className="text-sm text-gray-600">
@@ -114,7 +122,7 @@ export default function Dashboard() {
                       <span className="font-bold" lang="hi">{w.hindi}</span>
                       {w.romanized && <span className="ml-2 text-sm text-gray-600" lang="hi-Latn">{w.romanized}</span>}
                     </span>
-                    <a href={`#practice?review=${encodeURIComponent(w.hindi)}`} className="text-sm font-semibold text-violet-700 hover:underline">
+                    <a href={w.link} className="text-sm font-semibold text-violet-700 hover:underline">
                       Practice again
                     </a>
                   </div>

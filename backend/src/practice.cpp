@@ -97,10 +97,19 @@ PracticeDeck::PracticeDeck(std::vector<PracticeWord> words) {
 
 const PracticeWord* PracticeDeck::next(const History& history, std::mt19937& rng) const {
     std::vector<const PracticeWord*> available;
+    std::vector<const PracticeWord*> short_examples;
     for (const auto& word : words_) {
         const auto progress = history.find(word.hindi);
-        if (progress == history.end() || !progress->second.completed) available.push_back(&word);
+        if (progress == history.end() || !progress->second.completed) {
+            available.push_back(&word);
+            // Prioritize short practice prompts while keeping longer ones
+            // available once the shorter pool has been completed.
+            if (std::count(word.sentence.begin(), word.sentence.end(), ' ') <= 7 &&
+                word.sentence.size() <= 180) short_examples.push_back(&word);
+        }
     }
+    if (!short_examples.empty())
+        return short_examples[std::uniform_int_distribution<std::size_t>(0, short_examples.size() - 1)(rng)];
     if (available.empty()) return nullptr;
     return available[std::uniform_int_distribution<std::size_t>(0, available.size() - 1)(rng)];
 }

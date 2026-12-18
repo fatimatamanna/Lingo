@@ -21,8 +21,8 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 include(FetchContent)
 
 # --- cpp-httplib (HTTP server) -----------------------------------------------
-# Plain HTTP on localhost only: don't pick up OpenSSL/zlib/brotli even if installed.
-set(HTTPLIB_USE_OPENSSL_IF_AVAILABLE OFF CACHE BOOL "" FORCE)
+# Enable HTTPS for the translation adapter when OpenSSL is installed.
+set(HTTPLIB_USE_OPENSSL_IF_AVAILABLE ON CACHE BOOL "" FORCE)
 set(HTTPLIB_USE_ZLIB_IF_AVAILABLE OFF CACHE BOOL "" FORCE)
 set(HTTPLIB_USE_BROTLI_IF_AVAILABLE OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(httplib

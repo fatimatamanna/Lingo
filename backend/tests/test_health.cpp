@@ -82,3 +82,9 @@ TEST_F(LingoServerTest, RejectsOversizedOrOverlyNestedLookupInputs) {
     ASSERT_TRUE(res);
     EXPECT_EQ(res->status, 400);
 }
+
+TEST_F(LingoServerTest, RejectsUnknownSearchMode) {
+    auto res = client().Post("/api/practice/dictionary", R"({"query":"water","mode":"other"})", "application/json");
+    ASSERT_TRUE(res);
+    EXPECT_EQ(res->status, 400);
+}

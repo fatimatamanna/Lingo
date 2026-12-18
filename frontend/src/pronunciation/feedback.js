@@ -24,7 +24,7 @@ export function wordFeedback(word, transcript) {
     return {
       title: 'Close match · try once more',
       tip: isRoman
-        ? 'The recognizer used Roman letters, so this won’t count as a mistake. Flip back to listen, then repeat the word once at a natural pace.'
+        ? 'The recognizer used Roman letters, so the Hindi text didn’t match. Flip back to listen, then repeat the word once at a natural pace.'
         : 'The spelling differs only by a dot under a letter. Flip back to hear the word, then try again.',
     }
   }
