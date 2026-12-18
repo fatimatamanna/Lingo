@@ -72,8 +72,8 @@ export default function Dashboard() {
   return (
     <section className="space-y-6" aria-labelledby="dashboard-heading">
       <h1 id="dashboard-heading" className="page-heading">Your progress</h1>
-      <p className="notice">Speak (Say a word), Pronunciation and Practice save scored answers in this browser on this site.
-        Free speech and listening don’t count. A correct retry adds a correct answer without erasing past mistakes.
+      <p className="notice">Practice saves scored answers in this browser on this site.
+        Listening alone doesn’t count. A correct retry adds a correct answer without erasing past mistakes.
         {' '}<a href="#history" className="underline">Review mistakes</a>
       </p>
 

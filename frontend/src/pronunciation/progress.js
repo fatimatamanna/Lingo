@@ -68,7 +68,10 @@ export async function selectWord(progress, signal) {
     ...progress,
     exhausted: false,
     active: { word, stage: 'learn' },
-    history: { ...progress.history, [word.id]: progress.history[word.id] ?? { completed: false, mistakes: 0 } },
+    history: {
+      ...progress.history,
+      [word.id]: { completed: false, mistakes: 0, ...progress.history[word.id] },
+    },
   }
 }
 

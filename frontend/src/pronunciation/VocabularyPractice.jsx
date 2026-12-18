@@ -111,7 +111,7 @@ export default function VocabularyPractice({ reviewId = '' }) {
     return commit(async (current, active) => {
       const word = sentence ? active.review.exercises[active.index] : active.word
       const target = sentence ? word.sentence.replace('____', () => word.hindi) : word.hindi
-      const path = `pronunciation?word=${encodeURIComponent(target)}${sentence ? '&kind=sentence' : ''}`
+      const path = `pronunciation?word=${encodeURIComponent(target)}${sentence ? '&kind=sentence' : `&romanized=${encodeURIComponent(word.romanized || '')}`}`
       const result = await request(path, pcm, { raw: true })
       const { heard, score } = result
       const correct = passed(result)
