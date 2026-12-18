@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import HomePage from './home/HomePage.jsx'
 import ComingSoon from './layout/ComingSoon.jsx'
 import NavBar from './layout/NavBar.jsx'
@@ -7,6 +7,7 @@ import { useHashRoute } from './layout/useHashRoute.js'
 import Dashboard from './progress/Dashboard.jsx'
 import HistoryPage from './pronunciation/HistoryPage.jsx'
 import VocabularyPractice from './pronunciation/VocabularyPractice.jsx'
+import SentencePracticePage from './pronunciation/SentencePracticePage.jsx'
 import { DictionaryPage, TranslationPage } from './ReferencePages.jsx'
 
 export default function Lingo() {
@@ -19,13 +20,6 @@ export default function Lingo() {
 
   const page = findPage(routeId)
   const reviewId = params.get('review') ?? ''
-
-  const [draft, setDraft] = useState(null)
-
-  function openTranslation(text, direction) {
-    setDraft({ text, direction })
-    window.location.hash = 'translate'
-  }
 
   useEffect(() => {
     if (id === 'speak' || id === 'pronunciation') {
@@ -58,14 +52,13 @@ export default function Lingo() {
         )
 
       case 'dictionary':
-        return (
-          <DictionaryPage
-            openTranslation={openTranslation}
-          />
-        )
+        return <DictionaryPage />
+
+      case 'sentence-practice':
+        return <SentencePracticePage key={reviewId} reviewId={reviewId} />
 
       case 'translate':
-        return <TranslationPage draft={draft} />
+        return <TranslationPage />
 
       case 'history':
         return <HistoryPage />

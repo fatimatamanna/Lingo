@@ -100,8 +100,7 @@ previously completed words with the most mistakes. The current lesson, mistake c
 completed words are saved in the browser. Wrong spoken answers and wrong sentence choices both
 count toward review. Words shown by the old version stay excluded from new draws.
 
-The app has Practice, Dictionary, Translate, and History pages. For translations beyond the
-dictionary, see the local LibreTranslate setup in [changes.md](changes.md).
+The app has Practice, Dictionary, Translate, and History pages. Translate uses the free MyMemory service. See the translation setup in [changes.md](changes.md).
 
 ## Common commands
 

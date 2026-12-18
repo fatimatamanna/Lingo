@@ -1,6 +1,7 @@
 
 #include "lingo/server.h"
 #include "lingo/dictionary.h"
+#include "lingo/translation.h"
 #include "PronunciationRoutes.h" // Added for pronunciation
 #include "SpeechRoutes.h"
 
@@ -110,6 +111,8 @@ void register_lookup_routes(httplib::Server& server) {
             for (const auto* entry : matches.words) {
                 auto result = word_json(entry->word);
                 result["example"] = entry->example;
+                result["definition_hi"] = entry->definition_hi;
+                result["definition_hinglish"] = entry->definition_hinglish;
                 words.push_back(std::move(result));
             }
             send_json(res, {{"words", words}, {"suggested", matches.suggested && !words.empty()}});
@@ -130,19 +133,13 @@ void register_lookup_routes(httplib::Server& server) {
             const auto direction = bounded_text(body, "direction", 5);
             if (direction != "hi-en" && direction != "en-hi") throw std::invalid_argument("Unsupported translation direction.");
             const bool to_english = direction == "hi-en";
-            // A missing dictionary must not prevent translation through the local provider.
-            std::optional<std::string> local;
             try {
-                local = dictionary().translate_exact(text, to_english);
-            } catch (const std::exception&) {
-                // Machine translation is still available.
-            }
-            if (local) {
-                send_json(res, {{"translation", *local}, {"source", "dictionary"}});
-            } else if (const auto translated = translate_text(text, to_english)) {
-                send_json(res, {{"translation", *translated}, {"source", "machine"}});
-            } else {
-                send_json(res, {{"error", "Translation is unavailable. Check that local LibreTranslate is running with Hindi and English models."}}, 503);
+                const auto translated = translate_text(text, to_english);
+                send_json(res, {{"translation", translated}, {"source", "mymemory"}});
+            } catch (const TranslationQuotaExceeded& error) {
+                send_json(res, {{"error", error.what()}}, 429);
+            } catch (const std::runtime_error& error) {
+                send_json(res, {{"error", error.what()}}, 503);
             }
         } catch (const Json::exception&) {
             send_json(res, {{"error", "Expected text and a translation direction."}}, 400);

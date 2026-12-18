@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { request } from './pronunciation/progress.js'
 import { translateText } from './translation.js'
 
-export function DictionaryPage({ openTranslation }) {
+export function DictionaryPage() {
   const [mode, setMode] = useState('english')
   const [query, setQuery] = useState('')
   const [submitted, setSubmitted] = useState('')
@@ -66,31 +66,22 @@ export function DictionaryPage({ openTranslation }) {
         <>
           {result.suggested && <h2 className="notice font-semibold">Did you mean…</h2>}
           {!result.words.length && <p role="status">No dictionary match for “{submitted}”.</p>}
-          {(result.suggested || !result.words.length) && (
-            <button type="button" onClick={() => openTranslation(submitted, mode !== 'english' ? 'hi-en' : 'en-hi')}>
-              Translate “{submitted}”
-            </button>
-          )}
           <ul className="space-y-3">
             {result.words.map((word) => (
               <li key={word.id} className="panel">
                 <h2 className="text-2xl font-bold text-violet-950" lang="hi">{word.hindi}</h2>
                 <p className="text-sm font-medium text-violet-800" lang="hi-Latn">{word.romanized}</p>
                 {word.english ? <p className="mt-2">{word.english}</p> : (
-                  <button className="mt-2" type="button" onClick={() => openTranslation(word.hindi, 'hi-en')}>
-                    Translate word
-                  </button>
+                  <div className="mt-2 space-y-1">
+                    {word.definition_hi && <p lang="hi">{word.definition_hi}</p>}
+                    {word.definition_hinglish && <p lang="hi-Latn" className="text-sm text-gray-600">{word.definition_hinglish}</p>}
+                    <p className="text-sm text-gray-500">English definition unavailable in the dictionary.</p>
+                  </div>
                 )}
                 {word.example && (
                   <div className="notice mt-4">
                     <p lang="hi">{word.example}</p>
-                    {word.meaning ? (
-                      <p className="mt-1 text-gray-700">{word.meaning}</p>
-                    ) : (
-                      <button className="mt-2" type="button" onClick={() => openTranslation(word.example, 'hi-en')}>
-                        Translate example
-                      </button>
-                    )}
+                    {word.meaning && <p className="mt-1 text-gray-700">{word.meaning}</p>}
                   </div>
                 )}
               </li>
@@ -102,9 +93,9 @@ export function DictionaryPage({ openTranslation }) {
   )
 }
 
-export function TranslationPage({ draft }) {
-  const [text, setText] = useState(draft?.text ?? '')
-  const [direction, setDirection] = useState(draft?.direction ?? 'auto')
+export function TranslationPage() {
+  const [text, setText] = useState('')
+  const [direction, setDirection] = useState('auto')
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -130,7 +121,7 @@ export function TranslationPage({ draft }) {
   return (
     <section className="practice w-full space-y-4" aria-labelledby="translate-heading">
       <h1 id="translate-heading" className="page-heading">Translate</h1>
-      <p className="text-sm text-slate-600">Words and examples use your local dictionary. Other sentences need LibreTranslate or a browser translation model, which may download on first use.</p>
+      <p className="text-sm text-slate-600">Translate words and sentences using the free MyMemory service. Your text is sent online for translation. Daily limits apply.</p>
       <form onSubmit={translate} className="panel space-y-3">
         <label className="flex flex-wrap items-center gap-3 text-sm font-semibold">
           Direction
@@ -150,7 +141,7 @@ export function TranslationPage({ draft }) {
       {error && <p className="notice" role="alert">{error}</p>}
       {result && (
         <div className="notice" role="status">
-          <h2 className="font-semibold">{result.source === 'dictionary' ? 'Dictionary translation' : 'Machine translation'}</h2>
+          <h2 className="font-semibold">{result.source === 'mymemory' ? 'MyMemory translation' : 'Machine translation'}</h2>
           <p className="mt-2 text-lg whitespace-pre-wrap break-words" lang={effectiveDirection === 'hi-en' ? 'en' : 'hi'}>{result.translation}</p>
         </div>
       )}

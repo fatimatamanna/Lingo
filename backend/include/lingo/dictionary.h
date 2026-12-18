@@ -9,6 +9,8 @@ namespace lingo {
 struct DictionaryEntry {
     PracticeWord word;
     std::string example;
+    std::string definition_hi;
+    std::string definition_hinglish;
 };
 
 struct DictionaryMatches {
@@ -30,6 +32,5 @@ private:
 };
 
 const Dictionary& dictionary();
-std::optional<std::string> translate_text(const std::string& text, bool to_english);
 
 }  // namespace lingo

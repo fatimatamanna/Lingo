@@ -1,13 +1,60 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { hasAttempt, passed, recordAttempt, retryLink, selectWord } from '../src/pronunciation/progress.js'
+import { completedSentences, hasAttempt, passed, readProgress, recordAttempt, rememberSentence, retryLink, selectWord } from '../src/pronunciation/progress.js'
 import { translateText } from '../src/translation.js'
+import { datasetClue, onlineClue, sentenceExercise } from '../src/pronunciation/sentenceClue.js'
+
+test('a paragraph becomes one exercise with the English answer hidden', () => {
+  const exercise = sentenceExercise({
+    sentence: 'एक बात। मुझे ____ चाहिए। दूसरी बात।',
+    meaning: 'One thing. I need water. Another thing.',
+    english: 'water',
+  })
+  assert.equal(exercise.sentence, 'मुझे ____ चाहिए।')
+  assert.equal(datasetClue(exercise), 'I need ____.')
+})
+
+test('online clue sends only the blanked prompt and preserves the blank', async t => {
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    const body = JSON.parse(options.body)
+    assert.equal(body.text, 'मुझे ____ चाहिए।')
+    return Response.json({ translation: 'I need ____.', source: 'mymemory' })
+  })
+  assert.equal(await onlineClue({ sentence: 'मुझे ____ चाहिए।', english: 'water' }), 'I need ____.')
+})
+
+test('completed blanks remain saved and optional failed recordings count as mistakes', () => {
+  const exercise = { id: 'पानी', hindi: 'पानी', sentence: 'मुझे ____ चाहिए।', romanized: 'paani' }
+  let progress = recordAttempt({ history: {} }, exercise, false, { source: 'Fill in the blank', answer: 'घर' })
+  assert.equal(completedSentences(progress).length, 0)
+  progress = rememberSentence(recordAttempt(progress, exercise, true, { source: 'Fill in the blank' }), exercise)
+  progress = recordAttempt(progress, exercise, false, { source: 'Sentence Practice', score: 0, audioMs: 500 })
+  assert.equal(completedSentences(progress).length, 1)
+  assert.equal(progress.history[exercise.id].mistakes, 2)
+  assert.equal(progress.history[exercise.id].correctAnswers, 1)
+  assert.ok(retryLink(exercise.id, progress.history[exercise.id]).startsWith('#sentence-practice?'))
+})
+
+test('a previously filled saved lesson unlocks its sentence without adding attempts', t => {
+  t.after(() => { delete globalThis.localStorage })
+  const exercise = { id: 'पानी', hindi: 'पानी', sentence: 'मुझे ____ चाहिए।' }
+  globalThis.localStorage = { getItem: () => JSON.stringify({
+    history: { 'पानी': { completed: true, mistakes: 1, correctAnswers: 2 } },
+    active: { filled: true, index: 0, review: { exercises: [exercise] } },
+  }) }
+  const progress = readProgress()
+  assert.equal(completedSentences(progress).length, 1)
+  assert.equal(progress.history[exercise.id].correctAnswers, 2)
+  assert.equal(progress.history[exercise.id].mistakes, 1)
+})
 
 const word = { id: 1, hindi: 'पानी', romanized: 'Paani' }
 
-test('a zero score never unlocks Next even with a contradictory success flag', () => {
+test('85 percent passes and lower scores require a retry', () => {
   assert.equal(passed({ score: 0, matched: true }), false)
-  assert.equal(passed({ score: 100, correct: false, matched: true }), false)
+  assert.equal(passed({ score: 84, correct: true }), false)
+  assert.equal(passed({ score: 85, correct: false }), true)
+  assert.equal(passed({ score: 89, matched: false }), true)
   assert.equal(passed({ score: 100, matched: true }), true)
 })
 

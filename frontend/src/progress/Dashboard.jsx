@@ -72,7 +72,7 @@ export default function Dashboard() {
   return (
     <section className="space-y-6" aria-labelledby="dashboard-heading">
       <h1 id="dashboard-heading" className="page-heading">Your progress</h1>
-      <p className="notice">Practice saves scored answers in this browser on this site.
+      <p className="notice">Word practice, fill-in-the-blank answers and optional sentence recordings share progress in this browser.
         Listening alone doesn’t count. A correct retry adds a correct answer without erasing past mistakes.
         {' '}<a href="#history" className="underline">Review mistakes</a>
       </p>

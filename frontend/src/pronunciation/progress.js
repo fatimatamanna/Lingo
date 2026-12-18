@@ -4,7 +4,17 @@ const legacyKey = 'lingo.hindiPracticeHistory'
 export function readProgress() {
   const stored = localStorage.getItem(progressKey)
   if (!stored) return { revision: 0, history: {}, active: null, exhausted: false }
-  return JSON.parse(stored)
+  let progress = JSON.parse(stored)
+  // Recover completed blanks from lessons saved before Sentence Practice existed.
+  for (const lesson of [progress.active, progress.replay]) {
+    if (!lesson?.review?.exercises) continue
+    const count = (lesson.index ?? 0) + Number(Boolean(lesson.filled))
+    for (const exercise of lesson.review.exercises.slice(0, count)) {
+      if (!progress.history[exercise.id]?.sentencePractice)
+        progress = rememberSentence(progress, exercise)
+    }
+  }
+  return progress
 }
 
 export function watchProgress(update) {
@@ -81,12 +91,17 @@ export function historyForApi(progress) {
   ]))
 }
 
+export const PASS_SCORE = 85
+
 export function passed(result) {
-  return result.score > 0 && (result.correct ?? result.matched) === true
+  return Number.isFinite(result.score) && result.score >= PASS_SCORE && result.score <= 100
 }
 
 export function retryLink(id, item) {
   const source = item.lastMistake?.source ?? item.lastSource
+  if (source === 'Sentence Practice' && item.sentencePractice) {
+    return '#sentence-practice?review=' + encodeURIComponent(id)
+  }
   const tab = source === 'Speak' ? 'speak'
     : source === 'Pronunciation' ? 'pronunciation' : 'practice'
   return '#' + tab + '?review=' + encodeURIComponent(id)
@@ -94,6 +109,22 @@ export function retryLink(id, item) {
 
 export function hasAttempt(item) {
   return Boolean(item.completed || item.mistakes || item.speechAttempts || item.correctAnswers)
+}
+
+export function rememberSentence(progress, exercise) {
+  if (!exercise?.id || !exercise.sentence?.includes('____')) return progress
+  const previous = progress.history[exercise.id] ?? { completed: false, mistakes: 0 }
+  return {
+    ...progress,
+    history: {
+      ...progress.history,
+      [exercise.id]: { ...previous, sentencePractice: exercise },
+    },
+  }
+}
+
+export function completedSentences(progress) {
+  return Object.values(progress.history).flatMap(item => item.sentencePractice ? [item.sentencePractice] : [])
 }
 
 export function recordAttempt(progress, word, correct, options = {}) {

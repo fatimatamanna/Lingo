@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { mockWords } from '../pronunciation/mockWords.js'
 import PronunciationPractice from '../pronunciation/PronunciationPractice.jsx'
-import { passed, recordAttempt, request, updateProgress } from '../pronunciation/progress.js'
+import { PASS_SCORE, passed, recordAttempt, request, updateProgress } from '../pronunciation/progress.js'
 import MicRecorder from './MicRecorder.jsx'
 
 // Speak a word -> whisper.cpp transcribes it -> Diya's evaluator scores it.
@@ -62,7 +62,7 @@ export default function SpeechPage({ pronunciation, reviewId }) {
   return (
     <section className="mx-auto max-w-xl" aria-labelledby="speak-heading">
       <h1 id="speak-heading" className="mb-2 text-3xl font-bold">{pronunciation ? 'Pronunciation' : 'Speak Hindi'}</h1>
-      <p className="mb-6 text-gray-500">{mode === 'free' ? 'Free speech is transcribed without a score.' : 'Match the word to continue. Scored answers are saved in this browser.'}</p>
+      <p className="mb-6 text-gray-500">{mode === 'free' ? 'Free speech is transcribed without a score.' : `Score ${PASS_SCORE}% or higher to continue. Scored answers are saved in this browser.`}</p>
 
       {!pronunciation && <div className="mb-6 inline-flex rounded-xl bg-violet-50 p-1" role="tablist" aria-label="Speaking mode">
         {[
@@ -138,7 +138,7 @@ export default function SpeechPage({ pronunciation, reviewId }) {
 function Feedback({ result }) {
   return (
     <div className="mt-6 rounded-xl border p-5" data-testid="feedback">
-      <h3 className="text-xl font-bold">{passed(result) ? 'Correct!' : 'Mistake · Try again'}</h3>
+      <h3 className="text-xl font-bold">{passed(result) ? 'Good match!' : 'Mistake · Try again'}</h3>
       <p className="my-4 text-4xl font-bold text-violet-600">{result.score}%</p>
       <p className="text-gray-500">Text-match score</p>
       <div className="mt-3 h-2 rounded-full bg-gray-200">
@@ -150,7 +150,7 @@ function Feedback({ result }) {
       <p>
         Recognized: <span lang="hi">{result.recognized || 'None'}</span>
       </p>
-      <p className="mt-3">{!passed(result) && result.matched ? 'The recording was unclear. Please retry.' : result.feedback}</p>
+      <p className="mt-3">{passed(result) ? 'You can continue.' : 'Listen again and aim for ' + PASS_SCORE + '% or higher.'}</p>
     </div>
   )
 }

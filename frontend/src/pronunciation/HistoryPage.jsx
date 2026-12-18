@@ -23,7 +23,7 @@ export default function HistoryPage() {
     <section className="practice w-full space-y-4" aria-labelledby="history-heading">
       <h1 id="history-heading" className="page-heading">Mistake history</h1>
       {data.error && <p className="notice" role="alert">{data.error}</p>}
-      {!data.error && !words.length && <p className="notice">Words you miss in Speak, Pronunciation or Practice will appear here.</p>}
+      {!data.error && !words.length && <p className="notice">Mistakes in word practice, fill-in-the-blank exercises and sentence practice will appear here.</p>}
       {!!words.length && (
         <>
           <label className="panel flex flex-wrap items-center gap-3 text-sm font-semibold">

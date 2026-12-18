@@ -1,12 +1,10 @@
 #include "lingo/dictionary.h"
 
-#include <httplib.h>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
-#include <mutex>
 #include <stdexcept>
 
 namespace lingo {
@@ -133,7 +131,7 @@ Dictionary::Dictionary() : data_(std::make_unique<Data>()) {
     for (const auto& value : document.at("dictionary")) {
         PracticeWord word{text(value, "word_hindi"), text(value, "word_hinglish_roman"), text(value, "definition_en"), {}, {}};
         if (word.hindi.empty() || word.romanized.empty()) continue;
-        DictionaryEntry entry{word, {}};
+        DictionaryEntry entry{word, {}, text(value, "definition_hi"), text(value, "definition_hinglish")};
         for (auto& raw : examples(value)) {
             auto [sentence, meaning] = example_pair(std::move(raw));
             if (sentence.empty()) continue;
@@ -142,7 +140,8 @@ Dictionary::Dictionary() : data_(std::make_unique<Data>()) {
                 entry.word.sentence_meaning = meaning;
             }
             if (auto blank = blank_example(sentence, word.hindi)) {
-                if (word.sentence.empty() || (!meaning.empty() && word.sentence_meaning.empty())) {
+                if (word.sentence.empty() || blank->size() < word.sentence.size() ||
+                    (blank->size() == word.sentence.size() && !meaning.empty() && word.sentence_meaning.empty())) {
                     word.sentence = std::move(*blank);
                     word.sentence_meaning = meaning;
                 }
@@ -239,37 +238,6 @@ std::optional<std::string> Dictionary::translate_exact(std::string_view text, bo
 const Dictionary& dictionary() {
     static const Dictionary catalog;
     return catalog;
-}
-
-std::optional<std::string> translate_text(const std::string& text, bool to_english) {
-    static std::mutex mutex;
-    std::unique_lock<std::mutex> lock(mutex, std::try_to_lock);
-    if (!lock) return std::nullopt;
-
-    // Only the local LibreTranslate instance is reachable through this adapter.
-    httplib::Client client("127.0.0.1", 5000);
-    client.set_connection_timeout(1);
-    client.set_read_timeout(15);
-    client.set_follow_location(false);
-    const Json body{{"q", text}, {"source", to_english ? "hi" : "en"},
-                    {"target", to_english ? "en" : "hi"}, {"format", "text"}};
-    std::string output;
-    httplib::Request request;
-    request.method = "POST";
-    request.path = "/translate";
-    request.body = body.dump();
-    request.set_header("Content-Type", "application/json");
-    request.content_receiver = [&](const char* data, std::size_t size, std::uint64_t, std::uint64_t) {
-        if (size > 32768 - output.size()) return false;
-        output.append(data, size);
-        return true;
-    };
-    const auto response = client.send(request);
-    if (!response || response->status != 200) return std::nullopt;
-    const auto parsed = Json::parse(output, nullptr, false);
-    const auto result = parsed.find("translatedText");
-    if (result == parsed.end() || !result->is_string()) return std::nullopt;
-    return result->get<std::string>();
 }
 
 }  // namespace lingo

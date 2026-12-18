@@ -5,6 +5,14 @@
 namespace lingo {
 namespace {
 
+TEST(PracticeDeckTest, PrefersShortExamplesBeforeLongerExamples) {
+    PracticeDeck deck({{"short", "short", "short", "I have ____."},
+                       {"long", "long", "long", "This example contains many more words than the short ____ example."}});
+    std::mt19937 rng(42);
+    ASSERT_EQ(deck.next({}, rng)->hindi, "short");
+    EXPECT_EQ(deck.next({{"short", {true, 0}}}, rng)->hindi, "long");
+}
+
 TEST(PracticeDeckTest, DrawsOnlyUnfinishedWordsAndStopsAtExhaustion) {
     PracticeDeck deck({{"A", "a", "first", "____ one."},
                        {"B", "b", "second", "____ two."},

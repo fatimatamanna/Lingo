@@ -14,6 +14,14 @@ export const pages = [
     ready: true,
   },
   {
+    id: 'sentence-practice',
+    label: 'Sentence Practice',
+    description: 'Listen to and speak sentences from your completed fill-in-the-blank exercises.',
+    icon: '🗣',
+    owner: 'Meghana',
+    ready: true,
+  },
+  {
     id: 'dictionary',
     label: 'Dictionary',
     description: 'Look up words in Devanagari, Roman Hindi, or English.',
