@@ -64,8 +64,7 @@ export const pages = [
     description: 'Track your progress and find your hardest words.',
     icon: '📊',
     owner: 'Nithya',
-    branch: 'nithya-dashboard',
-    ready: false,
+    ready: true,
   },
 ]
 
