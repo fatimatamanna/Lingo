@@ -21,7 +21,7 @@ public:
     Dictionary();
     ~Dictionary();
     const PracticeDeck& deck() const;
-    DictionaryMatches search(std::string_view query) const;
+    DictionaryMatches search(std::string_view query, std::string_view mode = "all") const;
     std::optional<std::string> translate_exact(std::string_view query, bool to_english) const;
 
 private:

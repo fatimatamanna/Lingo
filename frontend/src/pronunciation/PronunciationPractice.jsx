@@ -1,3 +1,4 @@
+import { playHindi, stopAudio } from './audio.js'
 import { useEffect, useRef, useState } from "react";
 import microphoneUrl from "./microphone.js?url";
 import { mockWords } from "./mockWords";
@@ -6,6 +7,7 @@ export default function PronunciationPractice({
     word = mockWords[0],
     busy = false,
     onRecording,
+    onStart,
     learning = false,
     onFlip,
     feedback,
@@ -15,6 +17,7 @@ export default function PronunciationPractice({
     const [starting, setStarting] = useState(false);
     const [error, setError] = useState("");
 
+    const [audioStatus, setAudioStatus] = useState("")
     const session = useRef(null);
 
     function releaseMicrophone(current) {
@@ -36,7 +39,9 @@ export default function PronunciationPractice({
     }
 
     useEffect(() => {
+        window.speechSynthesis?.getVoices()
         return () => {
+            stopAudio()
             const current = session.current;
             session.current = null;
             releaseMicrophone(current);
@@ -44,43 +49,17 @@ export default function PronunciationPractice({
     }, []);
 
     function playPronunciation() {
-        setError("");
-
-        if (!("speechSynthesis" in window)) {
-            setError("Audio playback is unavailable.");
-            return;
-        }
-
-        const speech = new SpeechSynthesisUtterance(
-            word.hindi
-        );
-
-        speech.lang = "hi-IN";
-        speech.rate = 0.8;
-
-        const voice = window.speechSynthesis
-            .getVoices()
-            .find(v => v.lang.startsWith("hi"));
-
-        if (!voice) {
-            setError("No Hindi voice is available.");
-            return;
-        }
-
-        speech.voice = voice;
-
-        speech.onerror = () => {
-            setError("Could not play Hindi audio.");
-        };
-
-        window.speechSynthesis.cancel();
-        window.speechSynthesis.speak(speech);
+        setError("")
+        playHindi(word.hindi, setAudioStatus)
     }
 
     async function startRecording() {
+        stopAudio()
+        setAudioStatus("")
         if (busy || starting || session.current) return;
 
         setError("");
+        onStart?.();
         setStarting(true);
 
         const current = {
@@ -340,6 +319,7 @@ export default function PronunciationPractice({
 
             </div>
 
+            {audioStatus && <p role="status">{audioStatus}</p>}
             {error && (
                 <p className="notice" role="alert">
                     {error}

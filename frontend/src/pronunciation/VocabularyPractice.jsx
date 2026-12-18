@@ -1,9 +1,10 @@
+import { translateText } from '../translation.js'
 import { useEffect, useRef, useState } from 'react'
 import PronunciationPractice from './PronunciationPractice.jsx'
 import { wordFeedback } from './feedback.js'
-import { historyForApi, recordAttempt, request, selectWord, updateProgress, watchProgress } from './progress.js'
+import { passed, historyForApi, recordAttempt, request, selectWord, updateProgress, watchProgress } from './progress.js'
 
-function SentenceContext({ exercise, onRecording, busy, feedback, onContinue }) {
+function SentenceContext({ exercise, onRecording, busy, feedback, retry, onContinue }) {
   const [meaning, setMeaning] = useState(exercise.meaning ?? '')
   const [translationStatus, setTranslationStatus] = useState('')
   const [translating, setTranslating] = useState(false)
@@ -13,7 +14,7 @@ function SentenceContext({ exercise, onRecording, busy, feedback, onContinue }) 
     setTranslating(true)
     setTranslationStatus('')
     try {
-      const { translation } = await request('translate', { text: sentence, direction: 'hi-en' })
+      const { translation } = await translateText(sentence, 'hi-en')
       setMeaning(translation)
     } catch (error) {
       setTranslationStatus(error.message)
@@ -32,7 +33,7 @@ function SentenceContext({ exercise, onRecording, busy, feedback, onContinue }) 
         <button type="button" disabled={translating} onClick={translate}>Translate the sentence</button>
       )}
       {translationStatus && <p role="alert">{translationStatus}</p>}
-      <button className="primary" type="button" disabled={busy} onClick={onContinue}>Continue</button>
+      <button className="primary" type="button" disabled={busy || retry} onClick={onContinue}>{retry ? 'Retry the sentence to continue' : 'Continue'}</button>
     </div>
   )
 }
@@ -80,14 +81,17 @@ export default function VocabularyPractice({ reviewId = '' }) {
     setFeedback('')
     setEvaluation(null)
     let message = ''
+    let graded = null
     try {
       const updated = await updateProgress(progress?.revision ?? null, async (current) => {
         const result = await change(current, current[slot])
         message = result.message || ''
+        graded = result.evaluation ?? null
         return result.progress
       })
       setProgress(updated)
       setFeedback(message)
+      setEvaluation(graded)
     } catch (failure) {
       setError(failure.message)
     } finally {
@@ -108,23 +112,22 @@ export default function VocabularyPractice({ reviewId = '' }) {
       const word = sentence ? active.review.exercises[active.index] : active.word
       const target = sentence ? word.sentence.replace('____', () => word.hindi) : word.hindi
       const path = `pronunciation?word=${encodeURIComponent(target)}${sentence ? '&kind=sentence' : ''}`
-      const { correct, heard, score, editDistance, confidence } =
-    await request(path, pcm, { raw: true })
-    setEvaluation({
-    score,
-    editDistance,
-    confidence,
-    heard,
-    correct
-})
+      const result = await request(path, pcm, { raw: true })
+      const { heard, score } = result
+      const correct = passed(result)
+      if (!Number.isFinite(score)) throw new Error('No score received. Please record again.')
       const advice = !sentence && !correct ? wordFeedback(word, heard || '') : null
-      const updated = recordAttempt(current, word, sentence ? Boolean(heard && !correct) : Boolean(advice?.mistake), Math.round(pcm.byteLength / 32))
-      if (advice) return { progress: updated, message: advice }
+      const updated = recordAttempt(current, word, correct, {
+        answer: heard, target, score, audioMs: Math.round(pcm.byteLength / 32),
+      })
+      if (sentence) updated[slot] = { ...active, retrySentence: !correct }
+      const evaluation = { ...result, correct }
+      if (advice) return { progress: updated, message: advice, evaluation }
       if (correct && !sentence) {
-        return { progress: { ...updated, [slot]: { ...active, stage: 'prepare' } } }
+        return { evaluation, progress: { ...updated, [slot]: { ...active, stage: 'prepare' } } }
       }
       return {
-        progress: updated,
+        progress: updated, evaluation,
         message: correct ? 'Sentence recognized!' : heard
           ? `Heard “${heard.trim()}”. Try the whole sentence again at a steady pace.`
           : 'No speech was detected. Try recording again.',
@@ -143,9 +146,9 @@ export default function VocabularyPractice({ reviewId = '' }) {
     return commit((current, active) => {
       const exercise = active.review.exercises[active.index]
       if (choice.id !== exercise.id) {
-        return { progress: recordAttempt(current, exercise, true), message: 'Try another word for this sentence.' }
+        return { progress: recordAttempt(current, exercise, false, { answer: choice.hindi }), message: 'Try another word for this sentence.' }
       }
-      return { progress: { ...current, [slot]: { ...active, filled: true } } }
+      return { progress: { ...recordAttempt(current, exercise, true, { answer: choice.hindi }), [slot]: { ...active, filled: true, retrySentence: false } } }
     })
   }
 
@@ -223,7 +226,7 @@ export default function VocabularyPractice({ reviewId = '' }) {
         </article>
       )}
       {exercise && active.filled && (
-        <SentenceContext key={exercise.id} exercise={exercise} busy={busy} feedback={feedback}
+        <SentenceContext key={exercise.id} exercise={exercise} retry={active.retrySentence} busy={busy} feedback={feedback}
           onRecording={(pcm) => checkRecording(pcm, true)} onContinue={continueSentence} />
       )}
       {active?.stage === 'complete' && (
@@ -243,7 +246,7 @@ export default function VocabularyPractice({ reviewId = '' }) {
         </h2>
 
         <div className="flex justify-between items-center">
-            <span>Word Match Score</span>
+            <span>Text match score</span>
             <span className="text-3xl font-bold text-violet-700">
                 {evaluation.score}%
             </span>
@@ -269,7 +272,7 @@ export default function VocabularyPractice({ reviewId = '' }) {
         <p className="text-sm text-gray-600">
             {evaluation.correct
                 ? 'Great job! Keep practicing.'
-                : 'Listen to the word again and retry.'}
+                : 'Mistake recorded. Listen again and retry.'}
         </p>
 
         <p className="text-xs text-gray-500">

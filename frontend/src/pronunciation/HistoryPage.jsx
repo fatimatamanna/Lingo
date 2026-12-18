@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { readProgress, watchProgress } from './progress.js'
+import { retryLink, readProgress, watchProgress } from './progress.js'
 
 function loadHistory() {
   try {
@@ -23,7 +23,7 @@ export default function HistoryPage() {
     <section className="practice w-full space-y-4" aria-labelledby="history-heading">
       <h1 id="history-heading" className="page-heading">Mistake history</h1>
       {data.error && <p className="notice" role="alert">{data.error}</p>}
-      {!data.error && !words.length && <p className="notice">Words you miss in practice will appear here.</p>}
+      {!data.error && !words.length && <p className="notice">Words you miss in Speak, Pronunciation or Practice will appear here.</p>}
       {!!words.length && (
         <>
           <label className="panel flex flex-wrap items-center gap-3 text-sm font-semibold">
@@ -42,10 +42,19 @@ export default function HistoryPage() {
                   <h2 className="text-xl font-bold text-violet-950" lang="hi">{id}</h2>
                   {item.romanized && <p className="text-violet-800" lang="hi-Latn">{item.romanized}</p>}
                   <p className="text-sm text-gray-700">
-                    {item.mistakes} incorrect · {item.speechAttempts ?? 0} recordings · {((item.audioMs ?? 0) / 1000).toFixed(1)}s recorded
+                    {item.correctAnswers ?? Number(Boolean(item.completed))} correct · {item.mistakes} incorrect · {item.speechAttempts ?? 0} recordings · {((item.audioMs ?? 0) / 1000).toFixed(1)}s recorded
                   </p>
+                  {item.lastSource && <p className="text-sm">
+                    Latest · {item.lastSource} · {item.lastCorrect ? 'Correct' : 'Mistake'}
+                    {item.lastScore != null && ' · ' + item.lastScore + '%'}
+                  </p>}
+                  {item.lastMistake && <p className="text-sm text-slate-600">
+                    Last mistake in {item.lastMistake.source} · Expected “{item.lastMistake.target}”,
+                    {' '}received “{item.lastMistake.answer || 'No speech'}”
+                    {item.lastMistake.score != null && ' (' + item.lastMistake.score + '%)'}
+                  </p>}
                 </div>
-                <a href={`#practice?review=${encodeURIComponent(id)}`} className="action">
+                <a href={retryLink(id, item)} className="action">
                   Practice again <span className="sr-only">{id}</span>
                 </a>
               </li>

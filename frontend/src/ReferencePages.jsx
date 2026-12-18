@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { request } from './pronunciation/progress.js'
-
-const hindi = /[\u0900-\u097f]/
+import { translateText } from './translation.js'
 
 export function DictionaryPage({ openTranslation }) {
+  const [mode, setMode] = useState('english')
   const [query, setQuery] = useState('')
   const [submitted, setSubmitted] = useState('')
   const [result, setResult] = useState(null)
@@ -18,13 +18,13 @@ export function DictionaryPage({ openTranslation }) {
     const term = query.trim().normalize('NFC')
     setSubmitted(term)
     try {
-      const matches = await request('dictionary', { query: term })
+      const matches = await request('dictionary', { query: term, mode })
       // Some entries use q for क़ even when learners type k.
       const exact = matches.words.some(word =>
-        [word.romanized, word.english].some(value => value?.toLowerCase() === term.toLowerCase()))
-      if (/^k/i.test(term) && !exact) {
+        word.romanized?.toLowerCase() === term.toLowerCase())
+      if (mode === 'romanized' && /^k/i.test(term) && !exact) {
         const alternate = term.toLowerCase().replace(/^k/, 'q').replace(/^qench/, 'qainch')
-        const extra = await request('dictionary', { query: alternate }).catch(() => null)
+        const extra = await request('dictionary', { query: alternate, mode }).catch(() => null)
         const variant = extra?.words.find(word => word.romanized?.toLowerCase() === alternate)
         if (variant && !matches.words.some(word => word.hindi === variant.hindi)) {
           matches.words.unshift(variant)
@@ -45,10 +45,18 @@ export function DictionaryPage({ openTranslation }) {
     <section className="practice w-full space-y-4" aria-labelledby="dictionary-heading">
       <h1 id="dictionary-heading" className="page-heading">Dictionary</h1>
       <form className="panel space-y-3" onSubmit={search}>
-        <label htmlFor="lookup" className="block text-sm font-semibold">Hindi word, Roman Hindi, or English meaning</label>
+        <label className="block text-sm font-semibold">Search in
+          <select className="field ml-2" disabled={busy} value={mode}
+            onChange={event => { setMode(event.target.value); setResult(null); setError('') }}>
+            <option value="english">English</option>
+            <option value="hindi">Hindi (Devanagari)</option>
+            <option value="romanized">Hinglish (Roman Hindi)</option>
+          </select>
+        </label>
+        <label htmlFor="lookup" className="sr-only">Search term</label>
         <div className="flex flex-wrap gap-2">
           <input id="lookup" className="field flex-1" type="search"
-            value={query} maxLength={128} required onChange={(event) => setQuery(event.target.value)} />
+            disabled={busy} value={query} maxLength={128} required onChange={(event) => { setQuery(event.target.value); setResult(null) }} />
           <button className="primary" disabled={busy || !query.trim()}>Search</button>
         </div>
       </form>
@@ -59,7 +67,7 @@ export function DictionaryPage({ openTranslation }) {
           {result.suggested && <h2 className="notice font-semibold">Did you mean…</h2>}
           {!result.words.length && <p role="status">No dictionary match for “{submitted}”.</p>}
           {(result.suggested || !result.words.length) && (
-            <button type="button" onClick={() => openTranslation(submitted, hindi.test(submitted) ? 'hi-en' : 'en-hi')}>
+            <button type="button" onClick={() => openTranslation(submitted, mode !== 'english' ? 'hi-en' : 'en-hi')}>
               Translate “{submitted}”
             </button>
           )}
@@ -96,10 +104,14 @@ export function DictionaryPage({ openTranslation }) {
 
 export function TranslationPage({ draft }) {
   const [text, setText] = useState(draft?.text ?? '')
-  const [direction, setDirection] = useState(draft?.direction ?? 'hi-en')
+  const [direction, setDirection] = useState(draft?.direction ?? 'auto')
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+
+  const effectiveDirection = direction === 'auto'
+    ? (/[\u0900-\u097f]/u.test(text) ? 'hi-en' : 'en-hi')
+    : direction
 
   async function translate(event) {
     event.preventDefault()
@@ -107,7 +119,7 @@ export function TranslationPage({ draft }) {
     setResult(null)
     setError('')
     try {
-      setResult(await request('translate', { text: text.trim().normalize('NFC'), direction }))
+      setResult(await translateText(text, effectiveDirection))
     } catch (failure) {
       setError(failure.message)
     } finally {
@@ -118,18 +130,20 @@ export function TranslationPage({ draft }) {
   return (
     <section className="practice w-full space-y-4" aria-labelledby="translate-heading">
       <h1 id="translate-heading" className="page-heading">Translate</h1>
+      <p className="text-sm text-slate-600">Words and examples use your local dictionary. Other sentences need LibreTranslate or a browser translation model, which may download on first use.</p>
       <form onSubmit={translate} className="panel space-y-3">
         <label className="flex flex-wrap items-center gap-3 text-sm font-semibold">
           Direction
           <select className="field" value={direction}
-            onChange={(event) => { setDirection(event.target.value); setResult(null) }} disabled={busy}>
-            <option value="hi-en">Hindi to English</option>
+            onChange={(event) => { setDirection(event.target.value); setError(''); setResult(null) }} disabled={busy}>
+            <option value="auto">Auto (Hindi script or English)</option>
+            <option value="hi-en">Hindi or Roman Hindi to English</option>
             <option value="en-hi">English to Hindi</option>
           </select>
         </label>
         <label htmlFor="translation-text" className="block text-sm font-semibold">Text to translate</label>
         <textarea id="translation-text" className="field block w-full resize-y"
-          value={text} onChange={(event) => setText(event.target.value)} maxLength={1300} rows={4} required lang={direction === 'hi-en' ? 'hi' : 'en'} />
+          disabled={busy} value={text} onChange={(event) => { setText(event.target.value); setResult(null); setError('') }} maxLength={1300} rows={4} required lang={effectiveDirection === 'hi-en' ? 'hi' : 'en'} />
         <button className="primary" disabled={busy || !text.trim()}>Translate</button>
       </form>
       {busy && <p role="status">Translating…</p>}
@@ -137,7 +151,7 @@ export function TranslationPage({ draft }) {
       {result && (
         <div className="notice" role="status">
           <h2 className="font-semibold">{result.source === 'dictionary' ? 'Dictionary translation' : 'Machine translation'}</h2>
-          <p className="mt-2 text-lg whitespace-pre-wrap break-words" lang={direction === 'hi-en' ? 'en' : 'hi'}>{result.translation}</p>
+          <p className="mt-2 text-lg whitespace-pre-wrap break-words" lang={effectiveDirection === 'hi-en' ? 'en' : 'hi'}>{result.translation}</p>
         </div>
       )}
     </section>

@@ -6,7 +6,6 @@ import { findPage } from './layout/pages.js'
 import { useHashRoute } from './layout/useHashRoute.js'
 import Dashboard from './progress/Dashboard.jsx'
 import HistoryPage from './pronunciation/HistoryPage.jsx'
-import PronunciationPractice from './pronunciation/PronunciationPractice.jsx'
 import VocabularyPractice from './pronunciation/VocabularyPractice.jsx'
 import { DictionaryPage, TranslationPage } from './ReferencePages.jsx'
 import SpeechPage from './speech/SpeechPage.jsx'
@@ -35,9 +34,8 @@ export default function Lingo() {
       case 'home':
         return <HomePage />
       case 'speak':
-        return <SpeechPage />
       case 'pronunciation':
-        return <PronunciationPractice />
+        return <SpeechPage key={id + reviewId} pronunciation={id === 'pronunciation'} reviewId={reviewId} />
       case 'practice':
         return <VocabularyPractice key={reviewId} reviewId={reviewId} />
       case 'dictionary':

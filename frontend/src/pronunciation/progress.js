@@ -11,8 +11,13 @@ export function watchProgress(update) {
   function onStorage(event) {
     if (event.key === progressKey || event.key === null) update(readProgress())
   }
+  function refresh() { update(readProgress()) }
+  window.addEventListener('lingo-progress', refresh)
   window.addEventListener('storage', onStorage)
-  return () => window.removeEventListener('storage', onStorage)
+  return () => {
+    window.removeEventListener('storage', onStorage)
+    window.removeEventListener('lingo-progress', refresh)
+  }
 }
 
 export async function updateProgress(expectedRevision, change, signal) {
@@ -24,9 +29,10 @@ export async function updateProgress(expectedRevision, change, signal) {
     if (signal?.aborted) return
     if (changed === current) return current
     const latest = readProgress()
-    if (latest.revision !== current.revision) return latest
+    if (latest.revision !== current.revision) throw new Error('Progress changed in another tab. Please retry.')
     const next = { ...changed, revision: current.revision + 1 }
     localStorage.setItem(progressKey, JSON.stringify(next))
+    window.dispatchEvent(new Event('lingo-progress'))
     return next
   }
 
@@ -42,7 +48,7 @@ export async function request(path, body, options = {}) {
     signal,
   })
   const data = await response.json().catch(() => null)
-  if (!response.ok || !data) throw new Error(data?.error || 'Could not reach Hindi practice. Try again.')
+  if (!response.ok || !data) throw Object.assign(new Error(data?.error || 'Could not reach Hindi practice. Try again.'), { status: response.status })
   return data
 }
 
@@ -62,7 +68,7 @@ export async function selectWord(progress, signal) {
     ...progress,
     exhausted: false,
     active: { word, stage: 'learn' },
-    history: { ...progress.history, [word.id]: { completed: false, mistakes: 0 } },
+    history: { ...progress.history, [word.id]: progress.history[word.id] ?? { completed: false, mistakes: 0 } },
   }
 }
 
@@ -72,20 +78,42 @@ export function historyForApi(progress) {
   ]))
 }
 
-export function recordAttempt(progress, word, wrong, audioMs = 0) {
-  const id = word.id
-  const previous = progress.history[id] ?? { completed: false, mistakes: 0 }
-  return {
-    ...progress,
-    history: {
-      ...progress.history,
-      [id]: {
-        ...previous,
-        mistakes: previous.mistakes + Number(wrong),
-        speechAttempts: (previous.speechAttempts ?? 0) + Number(audioMs > 0),
-        audioMs: (previous.audioMs ?? 0) + audioMs,
-        ...(wrong && { romanized: word.romanized }),
-      },
-    },
+export function passed(result) {
+  return result.score > 0 && (result.correct ?? result.matched) === true
+}
+
+export function retryLink(id, item) {
+  const source = item.lastMistake?.source ?? item.lastSource
+  const tab = source === 'Speak' ? 'speak'
+    : source === 'Pronunciation' ? 'pronunciation' : 'practice'
+  return '#' + tab + '?review=' + encodeURIComponent(id)
+}
+
+export function hasAttempt(item) {
+  return Boolean(item.completed || item.mistakes || item.speechAttempts || item.correctAnswers)
+}
+
+export function recordAttempt(progress, word, correct, options = {}) {
+  const { source = 'Practice', audioMs = 0, score = null, answer = '', target = word.hindi } = options
+  const id = word.hindi
+  const previous = progress.history[id] ?? {}
+  const mistakes = previous.mistakes ?? 0
+  const previousCorrect = previous.correctAnswers ?? Number(Boolean(previous.completed))
+  const item = {
+    ...previous,
+    romanized: word.romanized,
+    completed: Boolean(previous.completed || correct),
+    firstTry: previous.firstTry ?? (mistakes === 0 && (previous.completed || correct)),
+    mistakes: mistakes + Number(!correct),
+    correctAnswers: previousCorrect + Number(correct),
+    speechAttempts: (previous.speechAttempts ?? 0) + Number(score !== null),
+    audioMs: (previous.audioMs ?? 0) + audioMs,
+    lastSource: source,
+    lastCorrect: correct,
+    lastScore: score,
+    lastAnswer: answer,
+    lastTarget: target,
+    ...(correct ? {} : { lastMistake: { answer, target, score, source } }),
   }
+  return { ...progress, history: { ...progress.history, [id]: item } }
 }

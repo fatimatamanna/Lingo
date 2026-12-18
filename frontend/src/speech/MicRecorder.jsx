@@ -13,7 +13,7 @@ import { blobToWav } from './wav.js'
 //              includes `evaluation` from Diya's PronunciationEvaluator.
 //   onResult   called with the /api/transcribe response
 //   maxSeconds recording stops by itself after this long
-export default function MicRecorder({ expected, onResult, maxSeconds = 15 }) {
+export default function MicRecorder({ expected, onStart, onResult, maxSeconds = 15 }) {
   const [status, setStatus] = useState('idle')
   const [elapsed, setElapsed] = useState(0)
   const [result, setResult] = useState(null)
@@ -24,6 +24,7 @@ export default function MicRecorder({ expected, onResult, maxSeconds = 15 }) {
   useEffect(() => () => session.current?.dispose(), [])
 
   async function start() {
+    onStart?.()
     setError('')
     setResult(null)
     setElapsed(0)

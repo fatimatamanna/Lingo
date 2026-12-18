@@ -92,14 +92,20 @@ void register_lookup_routes(httplib::Server& server) {
     local_post(server, "/api/practice/dictionary", [](const httplib::Request& req, httplib::Response& res) {
         try {
             if (req.body.size() > 4096) throw std::invalid_argument("Search is too long.");
-            const auto query = bounded_text(request_json(req), "query", 384);
+            const auto body = request_json(req);
+            const auto query = bounded_text(body, "query", 384);
+            const auto mode = body.value("mode", "all");
+            if (mode != "all" && mode != "english" && mode != "hindi" && mode != "romanized") {
+                send_json(res, {{"error", "Choose a dictionary language."}}, 400);
+                return;
+            }
             static std::mutex search_mutex;
             std::unique_lock<std::mutex> lock(search_mutex, std::try_to_lock);
             if (!lock) {
                 send_json(res, {{"error", "Dictionary is busy. Try again."}}, 429);
                 return;
             }
-            const auto matches = dictionary().search(query);
+            const auto matches = dictionary().search(query, mode);
             Json words = Json::array();
             for (const auto* entry : matches.words) {
                 auto result = word_json(entry->word);
