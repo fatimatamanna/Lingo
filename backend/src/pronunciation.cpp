@@ -1,4 +1,5 @@
 #include "lingo/practice.h"
+#include "PronunciationEvaluator.h"
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
@@ -111,7 +112,22 @@ void check_pronunciation(const httplib::Request& req, httplib::Response& res) {
         }
         const bool correct = sentence ? matches_spoken_sentence(result->text, word)
                                       : passes_word_pronunciation(result->text, word, result->confidence);
-        respond(res, 200, {{"heard", result->text}, {"correct", correct}});
+        PronunciationEvaluator evaluator;
+
+const auto evaluation = evaluator.evaluate(
+    word,
+    result->text
+);
+
+respond(res, 200, {
+    {"heard", result->text},
+    {"correct", correct},
+    {"score", evaluation.score},
+    {"editDistance", evaluation.editDistance},
+    {"matched", evaluation.matched},
+    {"feedback", evaluation.feedback},
+    {"confidence", result->confidence}
+});
     } catch (const std::exception&) {
         respond(res, 503, {{"error", "Could not check speech. Verify that the local Whisper model is installed."}});
     }
