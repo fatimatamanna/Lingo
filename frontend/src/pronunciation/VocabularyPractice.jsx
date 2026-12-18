@@ -43,6 +43,7 @@ export default function VocabularyPractice({ reviewId = '' }) {
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const [feedback, setFeedback] = useState('')
+  const [evaluation, setEvaluation] = useState(null)
   const pending = useRef(false)
 
   useEffect(() => {
@@ -77,6 +78,7 @@ export default function VocabularyPractice({ reviewId = '' }) {
     setBusy(true)
     setError('')
     setFeedback('')
+    setEvaluation(null)
     let message = ''
     try {
       const updated = await updateProgress(progress?.revision ?? null, async (current) => {
@@ -106,7 +108,15 @@ export default function VocabularyPractice({ reviewId = '' }) {
       const word = sentence ? active.review.exercises[active.index] : active.word
       const target = sentence ? word.sentence.replace('____', () => word.hindi) : word.hindi
       const path = `pronunciation?word=${encodeURIComponent(target)}${sentence ? '&kind=sentence' : ''}`
-      const { correct, heard } = await request(path, pcm, { raw: true })
+      const { correct, heard, score, editDistance, confidence } =
+    await request(path, pcm, { raw: true })
+    setEvaluation({
+    score,
+    editDistance,
+    confidence,
+    heard,
+    correct
+})
       const advice = !sentence && !correct ? wordFeedback(word, heard || '') : null
       const updated = recordAttempt(current, word, sentence ? Boolean(heard && !correct) : Boolean(advice?.mistake), Math.round(pcm.byteLength / 32))
       if (advice) return { progress: updated, message: advice }
@@ -225,6 +235,50 @@ export default function VocabularyPractice({ reviewId = '' }) {
         </div>
       )}
       {feedback && !practicingWord && !active?.filled && <p className="notice" role="status">{feedback}</p>}
+      {evaluation && typeof evaluation.score === 'number' && (
+    <div className="bg-violet-50 rounded-2xl p-6 space-y-4">
+
+        <h2 className="text-xl font-bold text-violet-950">
+            Your Practice Results
+        </h2>
+
+        <div className="flex justify-between items-center">
+            <span>Word Match Score</span>
+            <span className="text-3xl font-bold text-violet-700">
+                {evaluation.score}%
+            </span>
+        </div>
+
+        <div className="w-full bg-violet-100 rounded-full h-3">
+            <div
+                className="bg-violet-600 rounded-full h-3"
+                style={{ width: `${evaluation.score}%` }}
+            />
+        </div>
+
+        <p>
+            <strong>Recognized:</strong>{' '}
+            {evaluation.heard?.trim() || 'No speech detected'}
+        </p>
+
+        <p>
+            <strong>Edit distance:</strong>{' '}
+            {evaluation.editDistance}
+        </p>
+
+        <p className="text-sm text-gray-600">
+            {evaluation.correct
+                ? 'Great job! Keep practicing.'
+                : 'Listen to the word again and retry.'}
+        </p>
+
+        <p className="text-xs text-gray-500">
+            This score compares the recognized text
+            with the expected Hindi text.
+        </p>
+
+    </div>
+)}
       {error && <p className="notice" role="alert">{error}</p>}
     </section>
   )

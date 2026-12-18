@@ -1,21 +1,48 @@
-
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import microphoneUrl from "./microphone.js?url";
 import { mockWords } from "./mockWords";
 
 export default function PronunciationPractice({
-    words = mockWords,
-    onAttempt = () => {}
+    word = mockWords[0],
+    busy = false,
+    onRecording,
+    learning = false,
+    onFlip,
+    feedback,
+    sentence = false
 }) {
-    const [index, setIndex] = useState(0);
-    const [recognized, setRecognized] = useState("");
-    const [result, setResult] = useState(null);
+    const [recording, setRecording] = useState(false);
+    const [starting, setStarting] = useState(false);
     const [error, setError] = useState("");
-    const [loading, setLoading] = useState(false);
-    const [completed, setCompleted] = useState(false);
 
-    const word = words[index];
+    const session = useRef(null);
 
-    // Play the correct Hindi pronunciation
+    function releaseMicrophone(current) {
+        if (!current) return;
+
+        clearTimeout(current.timer);
+
+        current.stream?.getTracks().forEach(
+            track => track.stop()
+        );
+
+        current.source?.disconnect();
+        current.node?.disconnect();
+
+        if (current.context &&
+            current.context.state !== "closed") {
+            current.context.close().catch(() => {});
+        }
+    }
+
+    useEffect(() => {
+        return () => {
+            const current = session.current;
+            session.current = null;
+            releaseMicrophone(current);
+        };
+    }, []);
+
     function playPronunciation() {
         setError("");
 
@@ -42,292 +69,307 @@ export default function PronunciationPractice({
 
         speech.voice = voice;
 
+        speech.onerror = () => {
+            setError("Could not play Hindi audio.");
+        };
+
         window.speechSynthesis.cancel();
         window.speechSynthesis.speak(speech);
     }
 
-    // Send the recognized word to the C++ backend
-    async function checkPronunciation() {
-        setLoading(true);
+    async function startRecording() {
+        if (busy || starting || session.current) return;
+
         setError("");
-        setResult(null);
+        setStarting(true);
+
+        const current = {
+            chunks: [],
+            context: null,
+            stream: null,
+            source: null,
+            node: null,
+            timer: null
+        };
+
+        session.current = current;
 
         try {
-            const response = await fetch("/api/evaluate", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    expected: word.hindi,
-                    recognized: recognized
-                })
-            });
+            window.speechSynthesis?.cancel();
 
-            if (!response.ok) {
-                throw new Error("Unable to evaluate the word.");
+            current.stream =
+                await navigator.mediaDevices.getUserMedia({
+                    audio: {
+                        channelCount: 1,
+                        echoCancellation: true,
+                        noiseSuppression: true
+                    }
+                });
+
+            if (session.current !== current) {
+                releaseMicrophone(current);
+                return;
             }
 
-            const data = await response.json();
-setResult(data);
+            current.context = new AudioContext({
+                sampleRate: 16000
+            });
 
-onAttempt({
-    wordId: word.id,
-    hindi: word.hindi,
-    romanized: word.romanized,
-    english: word.english,
-    score: data.score,
-    matched: data.matched,
-    timestamp: new Date().toISOString()
-});
+            if (current.context.sampleRate !== 16000) {
+                throw new Error(
+                    "This browser could not initialize 16 kHz audio."
+                );
+            }
+
+            await current.context.audioWorklet.addModule(
+                microphoneUrl
+            );
+
+            if (session.current !== current) {
+                releaseMicrophone(current);
+                return;
+            }
+
+            current.source =
+                current.context.createMediaStreamSource(
+                    current.stream
+                );
+
+            current.node = new AudioWorkletNode(
+                current.context,
+                "microphone"
+            );
+
+            current.node.port.onmessage = event => {
+                if (session.current === current) {
+                    current.chunks.push(
+                        new Float32Array(event.data)
+                    );
+                }
+            };
+
+            current.source.connect(current.node);
+            current.node.connect(current.context.destination);
+
+            await current.context.resume();
+
+            if (session.current !== current) {
+                releaseMicrophone(current);
+                return;
+            }
+
+            setRecording(true);
+
+            current.timer = setTimeout(
+                stopRecording,
+                7900
+            );
 
         } catch (err) {
-            setError(err.message);
+            releaseMicrophone(current);
+
+            if (session.current === current) {
+                session.current = null;
+            }
+
+            setError(
+                err.message || "Could not access microphone."
+            );
+
+            setRecording(false);
         } finally {
-            setLoading(false);
+            setStarting(false);
         }
     }
 
-    // Move to the next practice word
-    function nextWord() {
-        if (index === words.length - 1) {
-            setCompleted(true);
+    async function stopRecording() {
+        const current = session.current;
+
+        if (!current) return;
+
+        session.current = null;
+        setRecording(false);
+
+        releaseMicrophone(current);
+
+        const totalSamples = Math.min(
+            128000,
+            current.chunks.reduce(
+                (total, chunk) => total + chunk.length,
+                0
+            )
+        );
+
+        if (totalSamples < 4000) {
+            setError(
+                "Recording is too short. Please try again."
+            );
             return;
         }
 
-        setIndex(index + 1);
-        setRecognized("");
-        setResult(null);
-        setError("");
-    }
+        const pcm = new ArrayBuffer(totalSamples * 2);
+        const view = new DataView(pcm);
 
-    function tryAgain() {
-        setRecognized("");
-        setResult(null);
-        setError("");
-    }
+        let index = 0;
 
-    function restart() {
-        setIndex(0);
-        setRecognized("");
-        setResult(null);
-        setError("");
-        setCompleted(false);
-    }
+        for (const chunk of current.chunks) {
+            for (const sample of chunk) {
+                if (index >= totalSamples) break;
 
-    if (completed) {
-        return (
-            <main className="max-w-xl mx-auto p-8 text-center">
-                <h1 className="text-3xl font-bold mb-4">
-                    Practice Complete!
-                </h1>
+                const value = Math.max(
+                    -1,
+                    Math.min(1, sample)
+                );
 
-                <p className="text-gray-600 mb-6">
-                    You've reached the end of the practice session.
-                </p>
+                view.setInt16(
+                    index * 2,
+                    value < 0
+                        ? value * 32768
+                        : value * 32767,
+                    true
+                );
 
-                <button
-                    onClick={restart}
-                    className="bg-violet-600 text-white
-                               rounded-xl px-6 py-3"
-                >
-                    Practice Again
-                </button>
-            </main>
-        );
+                index++;
+            }
+        }
+
+        try {
+            if (onRecording) {
+                await onRecording(pcm);
+            } else {
+                setError(
+                    "Open the main Lingo practice page to evaluate recordings."
+                );
+            }
+        } catch (err) {
+            setError(err.message);
+        }
     }
 
     return (
-        <main className="max-w-xl mx-auto p-6">
+        <div className="max-w-xl mx-auto space-y-6">
 
-            <h1 className="text-3xl font-bold mb-2">
-                Pronunciation Practice
-            </h1>
-
-            <p className="text-gray-500 mb-6">
-                Learn to speak Hindi with confidence.
-            </p>
-
-            <div className="flex justify-between
-                            text-sm text-gray-500 mb-2">
-                <span>{word.category}</span>
-                <span>
-                    {index + 1} / {mockWords.length}
-                </span>
-            </div>
-
-            <div className="h-2 bg-gray-200 rounded-full mb-6">
-                <div
-                    className="h-2 bg-violet-500 rounded-full"
-                    style={{
-                        width: `${
-                            (index + 1) /
-                            mockWords.length * 100
-                        }%`
-                    }}
-                />
-            </div>
-
-            <div className="bg-violet-50 rounded-2xl
-                            p-8 text-center">
+            <div className="bg-violet-50 rounded-2xl p-8 text-center">
 
                 <p className="text-sm text-gray-500">
-                    PRONOUNCE THIS WORD
+                    {sentence
+                        ? "PRONOUNCE THIS SENTENCE"
+                        : learning
+                            ? "LEARN THIS WORD"
+                            : "PRONOUNCE THIS WORD"}
                 </p>
 
- <h2 className="text-5xl mt-4 font-bold">
-    {word.romanized}
-</h2>
+                <h2 className="text-4xl mt-4 font-bold break-words">
+                    {word.romanized || word.hindi}
+                </h2>
 
-<p className="text-xl text-gray-600 mt-3">
-    {word.english}
-</p>
+                {word.english && (
+                    <p className="text-xl text-gray-600 mt-3">
+                        {word.english}
+                    </p>
+                )}
 
-<p className="text-lg text-gray-400 mt-3">
-    {word.hindi}
-</p>
+                {word.romanized && (
+                    <p lang="hi" className="text-lg text-gray-500 mt-3">
+                        {word.hindi}
+                    </p>
+                )}
 
                 <button
+                    type="button"
+                    disabled={recording || starting || busy}
                     onClick={playPronunciation}
-                    className="mt-5 text-violet-700
-                               font-medium"
+                    className="mt-5"
                 >
                     🔊 Listen to pronunciation
                 </button>
 
             </div>
 
-            <div className="mt-6 text-center">
+            <div className="text-center space-y-3">
 
-                <div className="bg-violet-600 text-white
-                                rounded-full w-16 h-16
-                                flex items-center justify-center
-                                mx-auto text-2xl">
-                    🎙
-                </div>
+                {learning && onFlip ? (
+                    <button
+                        type="button"
+                        className="primary"
+                        disabled={busy}
+                        onClick={onFlip}
+                    >
+                        Ready to speak
+                    </button>
+                ) : (
+                    <>
+                        <button
+                            type="button"
+                            className="primary"
+                            disabled={busy || starting}
+                            onClick={
+                                recording
+                                    ? stopRecording
+                                    : startRecording
+                            }
+                        >
+                            {starting
+                                ? "Opening microphone..."
+                                : busy
+                                    ? "Checking..."
+                                    : recording
+                                        ? "■ Stop recording"
+                                        : "🎙 Start recording"}
+                        </button>
 
-                <p className="font-medium mt-3">
-    Practice speaking
-</p>
+                        <p className="text-sm text-gray-500">
+                            {recording
+                                ? "Recording... say the word clearly."
+                                : "Listen, then repeat out loud."}
+                        </p>
 
-<p className="text-sm text-gray-500 mt-1">
-    Listen to the word, then say it out loud.
-</p>
-
-<p className="text-xs text-gray-400 mt-2">
-    Live recording is not connected yet.
-</p>
+                        {!sentence && onFlip && (
+                            <button
+                                type="button"
+                                disabled={
+                                    busy || recording || starting
+                                }
+                                onClick={onFlip}
+                            >
+                                Review word
+                            </button>
+                        )}
+                    </>
+                )}
 
             </div>
 
-           <details className="mt-6 border border-gray-200
-                    rounded-xl p-4">
-
-    <summary className="cursor-pointer text-sm
-                        text-gray-500">
-        Developer Testing Mode
-    </summary>
-
-    <label className="block mt-4 mb-2 text-sm">
-        Simulated Hindi transcription
-    </label>
-
-                <input
-                    value={recognized}
-                    disabled={loading}
-                    onChange={e => {
-                        setRecognized(e.target.value);
-                        setResult(null);
-                    }}
-                    placeholder="Enter recognized Hindi word"
-                    className="border rounded-lg p-3 w-full"
-                />
-
-                <button
-                    onClick={checkPronunciation}
-                    disabled={loading}
-                    className="bg-violet-600 text-white
-                               rounded-lg p-3 mt-4 w-full
-                               disabled:opacity-50"
-                >
-                    {loading
-                        ? "Checking..."
-                        : "Check Pronunciation"}
-                </button>
-
-            </details>
-
             {error && (
-                <p className="text-red-600 mt-4">
+                <p className="notice" role="alert">
                     {error}
                 </p>
             )}
 
-            {result && (
-                <div className="border rounded-xl p-5 mt-6">
+            {feedback && !sentence && (
+                <div className="notice" role="status">
+                    {typeof feedback === "string" ? (
+                        <p>{feedback}</p>
+                    ) : (
+                        <>
+                            <h3 className="font-bold">
+                                {feedback.title}
+                            </h3>
 
-                    <h3 className="font-bold text-xl">
-                        {result.matched
-                            ? "Great job!"
-                            : "Keep practicing!"}
-                    </h3>
+                            {feedback.heard && (
+                                <p className="mt-2">
+                                    Recognized: {feedback.heard}
+                                </p>
+                            )}
 
-                    <p className="text-4xl font-bold
-                                  text-violet-600 my-4">
-                        {result.score}%
-                    </p>
-
-                    <p className="text-gray-500">
-                        Text-match score
-                    </p>
-
-                    <div className="h-2 bg-gray-200
-                                    rounded-full mt-3">
-                        <div
-                            className="h-2 bg-violet-500
-                                       rounded-full"
-                            style={{
-                                width: `${result.score}%`
-                            }}
-                        />
-                    </div>
-
-                    <p className="mt-4">
-                        Expected: {result.expected}
-                    </p>
-
-                    <p>
-                        Recognized: {result.recognized || "None"}
-                    </p>
-
-                    <p className="mt-3">
-                        {result.feedback}
-                    </p>
-
+                            <p className="mt-2">
+                                {feedback.tip}
+                            </p>
+                        </>
+                    )}
                 </div>
             )}
 
-            <div className="flex gap-3 mt-6">
-
-                <button
-                    onClick={tryAgain}
-                    disabled={loading}
-                    className="border rounded-lg p-3 flex-1"
-                >
-                    Try Again
-                </button>
-
-                <button
-                    onClick={nextWord}
-                    disabled={loading}
-                    className="bg-violet-600 text-white
-                               rounded-lg p-3 flex-1"
-                >
-                    {result ? "Next Word" : "Skip Word"}
-                </button>
-
-            </div>
-
-        </main>
+        </div>
     );
 }
