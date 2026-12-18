@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import PronunciationPractice from './PronunciationPractice.jsx'
+import { wordFeedback } from './feedback.js'
 import { historyForApi, recordAttempt, request, selectWord, updateProgress, watchProgress } from './progress.js'
 
 function SentenceContext({ exercise, onRecording, busy, feedback, onContinue }) {
@@ -93,8 +94,11 @@ export default function VocabularyPractice({ reviewId = '' }) {
     }
   }
 
-  function setStage(stage) {
-    return commit((current, active) => ({ progress: { ...current, [slot]: { ...active, stage } } }))
+  function flipCard() {
+    return commit((current, active) => {
+      const stage = active.stage === 'learn' ? 'pronounce' : 'learn'
+      return { progress: { ...current, [slot]: { ...active, stage } } }
+    })
   }
 
   function checkRecording(pcm, sentence = false) {
@@ -103,14 +107,16 @@ export default function VocabularyPractice({ reviewId = '' }) {
       const target = sentence ? word.sentence.replace('____', () => word.hindi) : word.hindi
       const path = `pronunciation?word=${encodeURIComponent(target)}${sentence ? '&kind=sentence' : ''}`
       const { correct, heard } = await request(path, pcm, { raw: true })
-      const updated = recordAttempt(current, word, Boolean(heard && !correct), Math.round(pcm.byteLength / 32))
+      const advice = !sentence && !correct ? wordFeedback(word, heard || '') : null
+      const updated = recordAttempt(current, word, sentence ? Boolean(heard && !correct) : Boolean(advice?.mistake), Math.round(pcm.byteLength / 32))
+      if (advice) return { progress: updated, message: advice }
       if (correct && !sentence) {
         return { progress: { ...updated, [slot]: { ...active, stage: 'prepare' } } }
       }
       return {
         progress: updated,
         message: correct ? 'Sentence recognized!' : heard
-          ? `Heard “${heard.trim()}”. Listen and try again.`
+          ? `Heard “${heard.trim()}”. Try the whole sentence again at a steady pace.`
           : 'No speech was detected. Try recording again.',
       }
     })
@@ -133,6 +139,14 @@ export default function VocabularyPractice({ reviewId = '' }) {
     })
   }
 
+  function nextWord() {
+    return commit(async (current, active) => {
+      const id = active.word.id
+      const history = { ...current.history, [id]: { ...current.history[id], completed: true } }
+      return { progress: await selectWord({ ...current, history }) }
+    })
+  }
+
   function continueSentence() {
     return commit((current, active) => {
       if (active.index + 1 < active.review.exercises.length) {
@@ -151,9 +165,9 @@ export default function VocabularyPractice({ reviewId = '' }) {
 
   const active = progress?.[slot]
   const exercise = active?.review?.exercises[active.index]
+  const practicingWord = active?.stage === 'learn' || active?.stage === 'pronounce'
   const learning = active?.stage === 'learn'
-  const step = learning ? 1 : active?.stage === 'pronounce' ? 2 : 3
-  const stepLabel = ['Learn the word', 'Practice speaking', 'Use the word in context'][step - 1]
+  const stepLabel = learning ? 'Listen and practice' : practicingWord ? 'Say the word' : 'Use the word in context'
 
   return (
     <section className="practice space-y-5" aria-labelledby="practice-heading">
@@ -161,7 +175,7 @@ export default function VocabularyPractice({ reviewId = '' }) {
       {active && active.stage !== 'complete' && (
         <div className="space-y-2">
           <p id="lesson-stage" className="text-sm font-semibold text-slate-700">{stepLabel}</p>
-          <progress aria-labelledby="lesson-stage" className="lesson-progress" max={3} value={step} />
+          <progress aria-labelledby="lesson-stage" className="lesson-progress" max={2} value={practicingWord ? 1 : 2} />
         </div>
       )}
       {!progress && busy && <p role="status">Loading a practice word…</p>}
@@ -169,14 +183,19 @@ export default function VocabularyPractice({ reviewId = '' }) {
         <button type="button" onClick={() => window.location.reload()}>Retry</button>
       ))}
       {!reviewId && progress?.exhausted && <p role="status">You’ve finished all available practice words.</p>}
-      {(learning || active?.stage === 'pronounce') && (
-        <PronunciationPractice key={active.word.id} word={active.word} busy={busy} learning={learning}
-          onFlip={() => setStage(learning ? 'pronounce' : 'learn')} onRecording={checkRecording} />
+      {practicingWord && (
+        <PronunciationPractice key={active.word.id + active.stage} word={active.word} busy={busy} onRecording={checkRecording}
+          learning={learning} onFlip={flipCard} feedback={feedback} />
       )}
       {active?.stage === 'prepare' && (
         <div className="practice-card space-y-4">
-          <p className="text-xl font-bold text-violet-950" role="status">Correct pronunciation!</p>
-          <button className="primary" type="button" disabled={busy} onClick={startSentences}>Practice sentences</button>
+          <p className="text-xl font-bold text-violet-950" role="status">
+            We heard “<span lang="hi">{active.word.hindi}</span>” correctly! {!reviewId && 'You’re ready for the next word.'}
+          </p>
+          <div className="flex flex-wrap justify-center gap-2">
+            {!reviewId && <button className="primary" type="button" disabled={busy} onClick={nextWord}>Next word</button>}
+            <button type="button" disabled={busy} onClick={startSentences}>Practice sentences</button>
+          </div>
         </div>
       )}
       {exercise && !active.filled && (
@@ -201,13 +220,11 @@ export default function VocabularyPractice({ reviewId = '' }) {
         <div className="practice-card space-y-4">
           <p className="text-xl font-bold text-violet-950" role="status">{reviewId ? 'Review complete!' : 'Lesson complete!'}</p>
           {reviewId ? <a className="action primary" href="#history">Back to history</a> : (
-            <button className="primary" type="button" disabled={busy} onClick={() => commit(async (current) => ({
-              progress: await selectWord(current),
-            }))}>Next word</button>
+            <button className="primary" type="button" disabled={busy} onClick={nextWord}>Next word</button>
           )}
         </div>
       )}
-      {feedback && !active?.filled && <p className="notice" role="status">{feedback}</p>}
+      {feedback && !practicingWord && !active?.filled && <p className="notice" role="status">{feedback}</p>}
       {error && <p className="notice" role="alert">{error}</p>}
     </section>
   )
