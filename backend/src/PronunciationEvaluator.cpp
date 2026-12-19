@@ -6,6 +6,7 @@
 #include <locale>
 #include <vector>
 #include <stdexcept>
+#include <string_view>
 
 // Clean the text before comparing the words
 std::u32string PronunciationEvaluator::normalize(
@@ -55,6 +56,15 @@ std::u32string PronunciationEvaluator::normalize(
 }
 
 // Calculate the minimum edits between two words
+int PronunciationEvaluator::wordPassScore(const std::string& expected) {
+    const auto text = normalize(expected);
+    const auto length = std::count_if(text.begin(), text.end(), [](char32_t ch) { return ch != U' '; });
+    if (length <= 4) return 75;
+    if (length <= 6) return 70;
+    if (length <= 9) return 65;
+    return 60;
+}
+
 int PronunciationEvaluator::levenshteinDistance(
     const std::u32string& first,
     const std::u32string& second
@@ -146,5 +156,72 @@ EvaluationResult PronunciationEvaluator::evaluate(
             "A different word was recognized. Try again.";
     }
 
+    return result;
+}
+
+EvaluationResult PronunciationEvaluator::evaluateRomanized(
+    const std::string& expected, const std::string& recognized) const {
+    auto result = evaluate(expected, recognized);
+    auto first = normalize(expected);
+    auto second = normalize(recognized);
+    const auto romanWord = [](const std::u32string& text) {
+        return !text.empty() && std::all_of(text.begin(), text.end(), [](char32_t ch) {
+            return ch >= U'a' && ch <= U'z';
+        });
+    };
+    if (!romanWord(first) || !romanWord(second) || result.matched) return result;
+
+    // Roman Hindi has variable vowel spelling. Keep the consonants intact.
+    const auto vowel = [](char32_t ch) { return std::u32string_view(U"aeiou").find(ch) != std::u32string_view::npos; };
+    const auto compactVowels = [&](std::u32string text) {
+        std::u32string compact;
+        for (char32_t ch : text) {
+            if (compact.empty() || !vowel(ch) || compact.back() != ch) compact += ch;
+        }
+        return compact;
+    };
+    first = compactVowels(first);
+    second = compactVowels(second);
+
+    // Final ey/eya/ea can represent the same Roman Hindi vowel and glide.
+    const auto ending = [](const std::u32string& text) -> std::size_t {
+        if (text.size() < 5) return 0;
+        if (text.compare(text.size() - 3, 3, U"eya") == 0) return 3;
+        if (text.compare(text.size() - 2, 2, U"ey") == 0 || text.compare(text.size() - 2, 2, U"ea") == 0) return 2;
+        return 0;
+    };
+    const auto firstEnding = ending(first), secondEnding = ending(second);
+    if (firstEnding && secondEnding) {
+        first.replace(first.size() - firstEnding, firstEnding, U"e");
+        second.replace(second.size() - secondEnding, secondEnding, U"e");
+    }
+
+    // Hindi transliterations sometimes include the final inherent 'a'.
+    // Restrict this allowance to longer words to avoid confusing short words.
+    if (first.size() >= 5 && second.size() >= 5) {
+        if (first.back() == U'a' && !vowel(second.back()) && !vowel(first[first.size() - 2])) first.pop_back();
+        else if (second.back() == U'a' && !vowel(first.back()) && !vowel(second[second.size() - 2])) second.pop_back();
+    }
+
+    // Use half-cost for the commonly confused u/o spelling of a longer
+    // Roman Hindi word. Other substitutions retain their full cost.
+    const bool longerWord = first.size() >= 5 && second.size() >= 5;
+    std::vector<int> previous(second.size() + 1), current(second.size() + 1);
+    for (std::size_t j = 0; j <= second.size(); ++j) previous[j] = static_cast<int>(2 * j);
+    for (std::size_t i = 1; i <= first.size(); ++i) {
+        current[0] = static_cast<int>(2 * i);
+        for (std::size_t j = 1; j <= second.size(); ++j) {
+            const auto a = first[i - 1], b = second[j - 1];
+            const bool roundedVowel = longerWord && ((a == U'u' && b == U'o') || (a == U'o' && b == U'u'));
+            const int cost = a == b ? 0 : roundedVowel ? 1 : 2;
+            current[j] = std::min({previous[j] + 2, current[j - 1] + 2, previous[j - 1] + cost});
+        }
+        previous.swap(current);
+    }
+    const double score = std::round(100.0 * (1.0 - previous.back() / (2.0 * std::max(first.size(), second.size()))));
+    if (score > result.score) {
+        result.score = score;
+        result.feedback = score >= wordPassScore(expected) ? "The Roman Hindi transcription is a good match." : "The Roman Hindi transcription differs. Try another recording.";
+    }
     return result;
 }

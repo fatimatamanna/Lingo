@@ -12,11 +12,10 @@ export default function HomePage() {
             <li key={page.id}>
               <a
                 href={`#${page.id}`}
-                className="flex h-full gap-4 rounded-2xl border border-slate-200 bg-white p-5 hover:border-violet-300 hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-violet-600"
+                className="flex h-full gap-4 rounded-2xl border border-slate-200 bg-white p-5 hover:border-rose-300 hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-rose-600"
               >
-                <span className="text-3xl" aria-hidden="true">{page.icon}</span>
                 <span>
-                  <span className="flex items-center gap-2 font-bold text-violet-950">
+                  <span className="flex items-center gap-2 font-bold text-rose-950">
                     {page.label}
                     {!page.ready && (
                       <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-500">

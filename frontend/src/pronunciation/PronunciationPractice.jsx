@@ -2,6 +2,7 @@ import { playHindi, stopAudio } from './audio.js'
 import { useEffect, useRef, useState } from "react";
 import microphoneUrl from "./microphone.js?url";
 import { mockWords } from "./mockWords";
+import { hasEnglishMeaning } from './progress.js'
 
 export default function PronunciationPractice({
     word = mockWords[0],
@@ -96,7 +97,7 @@ export default function PronunciationPractice({
 
             if (current.context.sampleRate !== 16000) {
                 throw new Error(
-                    "This browser could not initialize 16 kHz audio."
+                    "Could not start recording."
                 );
             }
 
@@ -226,23 +227,23 @@ export default function PronunciationPractice({
     }
 
     return (
-        <div className="max-w-xl mx-auto space-y-6">
+        <div className="recording-card">
 
-            <div className="bg-violet-50 rounded-2xl p-8 text-center">
+            <div className="word-display">
 
-                <p className="text-sm text-gray-500">
+                {!onFlip && <p className="text-sm text-gray-500">
                     {sentence
-                        ? "PRONOUNCE THIS SENTENCE"
+                        ? "Say the sentence"
                         : learning
-                            ? "LEARN THIS WORD"
-                            : "PRONOUNCE THIS WORD"}
-                </p>
+                            ? "Learn the word"
+                            : "Say the word"}
+                </p>}
 
                 <h2 className="text-4xl mt-4 font-bold break-words">
                     {word.romanized || word.hindi}
                 </h2>
 
-                {word.english && (
+                {hasEnglishMeaning(word.english) && (
                     <p className="text-xl text-gray-600 mt-3">
                         {word.english}
                     </p>
@@ -260,12 +261,12 @@ export default function PronunciationPractice({
                     onClick={playPronunciation}
                     className="mt-5"
                 >
-                    🔊 Listen to pronunciation
+                    Listen
                 </button>
 
             </div>
 
-            <div className="text-center space-y-3">
+            <div className="recording-controls">
 
                 {learning && onFlip ? (
                     <button
@@ -293,14 +294,12 @@ export default function PronunciationPractice({
                                 : busy
                                     ? "Checking..."
                                     : recording
-                                        ? "■ Stop recording"
-                                        : "🎙 Start recording"}
+                                        ? "Stop recording"
+                                        : "Start recording"}
                         </button>
 
                         <p className="text-sm text-gray-500">
-                            {recording
-                                ? "Recording... say the word clearly."
-                                : "Listen, then repeat out loud."}
+                            {recording ? "Recording…" : "Listen, then repeat."}
                         </p>
 
                         {!sentence && onFlip && (

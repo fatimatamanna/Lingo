@@ -1,5 +1,4 @@
 import { useEffect } from 'react'
-import HomePage from './home/HomePage.jsx'
 import ComingSoon from './layout/ComingSoon.jsx'
 import NavBar from './layout/NavBar.jsx'
 import { findPage } from './layout/pages.js'
@@ -10,7 +9,7 @@ import VocabularyPractice from './pronunciation/VocabularyPractice.jsx'
 import SentencePracticePage from './pronunciation/SentencePracticePage.jsx'
 import { DictionaryPage, TranslationPage } from './ReferencePages.jsx'
 
-export default function Lingo() {
+export default function Lingo({ user, onLogout }) {
   const { id, params } = useHashRoute()
 
   const routeId =
@@ -32,7 +31,7 @@ export default function Lingo() {
 
   useEffect(() => {
     document.title =
-      page.id === 'home'
+      (page.id === 'home' || page.id === 'dashboard')
         ? 'Lingo'
         : `${page.label} · Lingo`
 
@@ -42,12 +41,13 @@ export default function Lingo() {
   function renderPage() {
     switch (page.ready && page.id) {
       case 'home':
-        return <HomePage />
+        return <Dashboard user={user} />
       case 'practice':
         return (
           <VocabularyPractice
             key={reviewId}
             reviewId={reviewId}
+            userId={user.id}
           />
         )
 
@@ -55,7 +55,7 @@ export default function Lingo() {
         return <DictionaryPage />
 
       case 'sentence-practice':
-        return <SentencePracticePage key={reviewId} reviewId={reviewId} />
+        return <SentencePracticePage key={`${reviewId}:${params.get('mode') ?? ''}`} reviewId={reviewId} initialMode={params.get('mode') === 'fill' ? 'fill' : 'speak'} userId={user.id} />
 
       case 'translate':
         return <TranslationPage />
@@ -64,7 +64,7 @@ export default function Lingo() {
         return <HistoryPage />
 
       case 'dashboard':
-        return <Dashboard />
+        return <Dashboard user={user} />
 
       default:
         return <ComingSoon page={page} />
@@ -72,18 +72,12 @@ export default function Lingo() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <NavBar current={page.id} />
+    <div className="app-shell">
+      <NavBar current={page.id} user={user} onLogout={onLogout} />
 
-      <div
-        className={`mx-auto px-4 py-7 sm:px-6 sm:py-10 ${
-          page.id === 'home'
-            ? 'max-w-4xl'
-            : 'max-w-2xl'
-        }`}
-      >
+      <main className={`app-content ${['home', 'dashboard', 'translate'].includes(page.id) ? 'app-content-wide' : ''}`}>
         {renderPage()}
-      </div>
+      </main>
     </div>
   )
 }

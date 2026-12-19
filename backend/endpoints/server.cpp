@@ -1,5 +1,6 @@
 
 #include "lingo/server.h"
+#include "lingo/accounts.h"
 #include "lingo/dictionary.h"
 #include "lingo/translation.h"
 #include "PronunciationRoutes.h" // Added for pronunciation
@@ -133,13 +134,26 @@ void register_lookup_routes(httplib::Server& server) {
             const auto direction = bounded_text(body, "direction", 5);
             if (direction != "hi-en" && direction != "en-hi") throw std::invalid_argument("Unsupported translation direction.");
             const bool to_english = direction == "hi-en";
+            auto source_text = text;
             try {
-                const auto translated = translate_text(text, to_english);
-                send_json(res, {{"translation", translated}, {"source", "mymemory"}});
+                // Roman Hindi must be converted to Hindi script before using hi|en.
+                // Exact dictionary meanings also avoid unreliable online matches for individual words.
+                try {
+                    const auto& catalog = dictionary();
+                    if (to_english) source_text = catalog.hindi_script(text);
+                    if (auto exact = catalog.translate_exact(source_text, to_english)) {
+                        send_json(res, {{"translation", *exact}, {"source", "dictionary"}, {"sourceText", source_text}});
+                        return;
+                    }
+                } catch (const std::exception&) {
+                    // Native-script translation can still run if the optional dictionary is unavailable.
+                }
+                const auto translated = translate_text(source_text, to_english);
+                send_json(res, {{"translation", translated}, {"source", "mymemory"}, {"sourceText", source_text}});
             } catch (const TranslationQuotaExceeded& error) {
-                send_json(res, {{"error", error.what()}}, 429);
+                send_json(res, {{"error", error.what()}, {"sourceText", source_text}}, 429);
             } catch (const std::runtime_error& error) {
-                send_json(res, {{"error", error.what()}}, 503);
+                send_json(res, {{"error", error.what()}, {"sourceText", source_text}}, 503);
             }
         } catch (const Json::exception&) {
             send_json(res, {{"error", "Expected text and a translation direction."}}, 400);
@@ -174,6 +188,29 @@ void register_practice_routes(httplib::Server& server) {
         } catch (const std::exception& error) {
             std::cerr << "Practice deck: " << error.what() << '\n';
             send_json(res, {{"error", "Could not load the HinglishKosh practice dictionary."}}, 503);
+        }
+    });
+
+    local_post(server, "/api/practice/sentences", [](const httplib::Request& req, httplib::Response& res) {
+        try {
+            const auto body = request_json(req);
+            const auto& ids = body.at("words");
+            if (!ids.is_array() || ids.size() > 250) throw std::invalid_argument("Invalid word list.");
+            const auto& catalog = dictionary();
+            Json words = Json::array();
+            for (const auto& id : ids) {
+                if (!id.is_string()) throw std::invalid_argument("Invalid word list.");
+                const auto& word = id.get_ref<const std::string&>();
+                if (word.empty() || word.size() > 512) throw std::invalid_argument("Invalid word list.");
+                if (const auto* exercise = catalog.sentence_word(word)) words.push_back(word_json(*exercise));
+            }
+            send_json(res, {{"words", words}});
+        } catch (const Json::exception&) {
+            send_json(res, {{"error", "Invalid word list."}}, 400);
+        } catch (const std::invalid_argument& error) {
+            send_json(res, {{"error", error.what()}}, 400);
+        } catch (const std::exception&) {
+            send_json(res, {{"error", "Could not load sentence practice."}}, 503);
         }
     });
 
@@ -224,8 +261,10 @@ void register_routes(httplib::Server& server) {
     server.set_payload_max_length(2 * 1024 * 1024);
     server.set_default_headers({{"X-Content-Type-Options", "nosniff"}, {"Cache-Control", "no-store"}});
     server.Get("/api/health", [](const httplib::Request&, httplib::Response& res) {
+        res.set_header("X-Lingo-Sentence-List", "1");
         send_json(res, {{"ok", true}});
     });
+    register_account_routes(server);
     register_practice_routes(server);
     local_post(server, "/api/practice/pronunciation", check_pronunciation, "application/octet-stream");
     register_lookup_routes(server);

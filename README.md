@@ -55,7 +55,7 @@ run locally on `localhost`.
    xcode-select --install          # Apple Clang, git, make
    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
    # Apple Silicon: run the two "Next steps" lines Homebrew prints so `brew` is on PATH
-   brew install cmake node ffmpeg
+   brew install cmake node ffmpeg sqlite openssl@3
    ```
 
 2. Clone (into a folder outside iCloud Drive) and download the default Whisper model:
@@ -84,8 +84,14 @@ The first run compiles whisper.cpp and takes a few minutes.
 
 Already cloned without `--recursive`? Run `git submodule update --init --recursive`.
 
-Linux works like macOS: install `build-essential cmake nodejs npm ffmpeg` with your package
+Linux works like macOS: install `build-essential cmake nodejs npm ffmpeg libsqlite3-dev libssl-dev` with your package
 manager instead of Homebrew.
+
+## Accounts and local storage
+
+The C++ backend requires SQLite 3.38+ and OpenSSL development libraries. On Windows install the SQLite and OpenSSL packages for your compiler (for MSYS2 UCRT64, `mingw-w64-ucrt-x86_64-sqlite3` and `mingw-w64-ucrt-x86_64-openssl`; for MSVC use vcpkg `sqlite3` and `openssl` and its CMake toolchain). On macOS Homebrew supplies both. CMake must be able to find the libraries.
+
+Create an account on the landing page. The database is created automatically at `backend/db/lingo.sqlite3`; use `LINGO_DB_PATH` for a custom path. Existing browser history can be imported when registering. Account progress is saved via SQLite, including current lessons, review history and learning statistics. The account cookie contains a random session token; only its hash is stored in SQLite. Passwords use per-account random salts and PBKDF2-HMAC-SHA256 (600,000 iterations). Account endpoints bind SQL parameters and check same-origin requests and a custom request header. Sessions expire after seven days and are revoked on logout. The app runs on loopback HTTP by default. Set `LINGO_SECURE_COOKIES=1` when serving over HTTPS; use HTTPS for any non-local deployment. Database files and sidecars are ignored by Git.
 
 ## Hindi vocabulary practice
 
@@ -95,9 +101,8 @@ example sentence containing the whole word. Enable a Hindi text-to-speech voice 
 or operating system for **Listen**, and grant microphone access on localhost for **Say the word**.
 The backend checks recordings locally using `backend/models/ggml-base.bin`.
 
-After a correct spoken attempt, fill in the example sentences for the current word and up to two
-previously completed words with the most mistakes. The current lesson, mistake counts, and
-completed words are saved in the browser. Wrong spoken answers and wrong sentence choices both
+After a correct spoken attempt, the word becomes available in Sentence Practice. Use the Fill in the blank link or open the tab to search all completed words and switch between fill-in-the-blank and spoken-sentence practice. The current lesson, mistake counts, and
+completed words are saved in the account database. Wrong spoken answers and wrong sentence choices both
 count toward review. Words shown by the old version stay excluded from new draws.
 
 The app has Practice, Dictionary, Translate, and History pages. Translate uses the free MyMemory service. See the translation setup in [changes.md](changes.md).

@@ -52,6 +52,7 @@ public:
 
         auto params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
         params.language = "hi";
+        params.translate = false;
         params.n_threads = static_cast<int>(std::clamp(std::thread::hardware_concurrency(), 1u, 4u));
         params.no_context = true;
         params.no_timestamps = true;
@@ -125,7 +126,7 @@ if (!sentence) {
     auto checkAlternative = [&](const std::string& alternative) {
         if (alternative.empty()) return;
 
-        const auto candidate = evaluator.evaluate(
+        const auto candidate = evaluator.evaluateRomanized(
             alternative,
             result->text
         );
@@ -166,14 +167,14 @@ if (!sentence) {
     }
 }
 
-        const bool correct = sentence
-            ? matches_spoken_sentence(result->text, word)
-            : evaluation.matched;
+        const auto threshold = sentence ? PronunciationEvaluator::sentencePassScore : PronunciationEvaluator::wordPassScore(word);
+        const bool correct = evaluation.score >= threshold;
 
         respond(res, 200, {
             {"heard", result->text},
             {"correct", correct},
             {"score", evaluation.score},
+            {"threshold", threshold},
             {"editDistance", evaluation.editDistance},
             {"matched", evaluation.matched},
             {"feedback", evaluation.feedback},

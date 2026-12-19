@@ -58,6 +58,7 @@ Json evaluation_json(const EvaluationResult& result) {
     // Same field names as Diya's POST /api/evaluate, so her UI can show either.
     return {{"expected", result.expected},     {"recognized", result.recognized},
             {"editDistance", result.editDistance}, {"score", result.score},
+            {"threshold", PronunciationEvaluator::wordPassScore(result.expected)},
             {"matched", result.matched},       {"feedback", result.feedback}};
 }
 

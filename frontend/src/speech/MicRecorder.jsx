@@ -116,28 +116,27 @@ export default function MicRecorder({ expected, onStart, onResult, maxSeconds = 
         <button
           type="button"
           onClick={() => session.current?.stop()}
-          className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-red-600 text-2xl text-white ring-4 ring-red-200 animate-pulse focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
+          className="mx-auto flex min-h-11 items-center justify-center rounded-lg bg-rose-700 px-5 font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
           aria-label="Stop recording"
         >
-          ■
+          Stop recording
         </button>
       ) : (
         <button
           type="button"
           onClick={start}
           disabled={busy}
-          className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-violet-600 text-2xl text-white hover:bg-violet-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
+          className="mx-auto flex min-h-11 items-center justify-center rounded-lg bg-rose-700 px-5 font-semibold text-white hover:bg-rose-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
           aria-label={status === 'result' ? 'Record again' : 'Start recording'}
         >
-          🎙
+          Start recording
         </button>
       )}
 
       <div className="mt-3 min-h-12" aria-live="polite">
         {status === 'idle' && (
           <>
-            <p className="font-medium">Tap the mic and speak in Hindi</p>
-            <p className="mt-1 text-sm text-gray-500">Tap again to stop. Up to {maxSeconds} seconds.</p>
+            <p className="text-sm text-gray-500">Up to {maxSeconds} seconds.</p>
           </>
         )}
 
@@ -158,7 +157,7 @@ export default function MicRecorder({ expected, onStart, onResult, maxSeconds = 
 
         {status === 'processing' && (
           <p className="flex items-center justify-center gap-2 text-gray-600">
-            <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-violet-200 border-t-violet-600" aria-hidden="true" />
+            <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-rose-200 border-t-rose-600" aria-hidden="true" />
             Listening to your recording…
           </p>
         )}
@@ -187,22 +186,22 @@ export default function MicRecorder({ expected, onStart, onResult, maxSeconds = 
 function Transcript({ result }) {
   const heard = result.transcript?.trim()
   return (
-    <div className="mt-4 rounded-2xl bg-violet-50 p-6">
-      <p className="text-sm text-gray-500">LINGO HEARD</p>
+    <div className="mt-4 rounded-2xl bg-rose-50 p-6">
+      <p className="text-sm text-gray-500">Recognized</p>
       {heard ? (
         <>
-          <p className="mt-2 break-words text-3xl font-bold text-violet-950" lang="hi" data-testid="transcript">
+          <p className="mt-2 break-words text-3xl font-bold text-rose-950" lang="hi" data-testid="transcript">
             {heard}
           </p>
           {result.romanized && (
-            <p className="mt-2 text-lg text-violet-800" lang="hi-Latn">{result.romanized}</p>
+            <p className="mt-2 text-lg text-rose-800" lang="hi-Latn">{result.romanized}</p>
           )}
         </>
       ) : (
         <p className="mt-2 text-gray-600">No speech was heard. Move closer to the mic and try again.</p>
       )}
       <p className="mt-3 text-xs text-gray-400">
-        {result.durationSeconds?.toFixed(1)}s · {result.model}
+        {result.durationSeconds?.toFixed(1)}s
       </p>
     </div>
   )

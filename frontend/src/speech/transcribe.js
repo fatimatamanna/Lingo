@@ -1,4 +1,4 @@
-// Calls POST /api/transcribe (backend/src/SpeechRoutes.cpp).
+// Calls POST /api/transcribe (backend/endpoints/SpeechRoutes.cpp).
 // With `expected`, the response also has `evaluation` from Diya's evaluator,
 // in the same shape as POST /api/evaluate.
 export async function transcribe(wavBlob, { expected, signal } = {}) {
@@ -15,7 +15,7 @@ export async function transcribe(wavBlob, { expected, signal } = {}) {
   }
   const data = await response.json().catch(() => null)
   if (!response.ok || !data) {
-    throw new Error(data?.error || `Speech recognition failed (HTTP ${response.status}).`)
+    throw new Error(data?.error || 'Could not check your recording. Try again.')
   }
   return data
 }

@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <mutex>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace lingo {
 namespace {
@@ -48,9 +49,34 @@ bool contains_hindi(const std::string& text) {
     return false;
 }
 
+bool looks_like_roman_hindi(const std::string& text) {
+    static const std::unordered_set<std::string> markers{
+        "mai", "main", "mein", "mujhe", "tum", "aap", "hum", "mera", "meri", "mere",
+        "aaj", "kal", "khush", "bahut", "nahi", "nahin", "kya", "kyun", "kaise",
+        "hu", "hun", "hoon", "hai", "hain", "gaya", "gayi", "raha", "rahi", "rahe", "chahiye"
+    };
+    static const std::unordered_set<std::string> strong{
+        "mujhe", "nahi", "nahin", "hoon", "hain", "gaya", "gayi", "raha", "rahi", "chahiye"
+    };
+    const auto normalized = comparable(text);
+    std::string token;
+    int matches = 0;
+    bool unmistakable = false;
+    for (std::size_t i = 0; i <= normalized.size(); ++i) {
+        if (i < normalized.size() && normalized[i] >= 'a' && normalized[i] <= 'z') {
+            token += normalized[i];
+        } else if (!token.empty()) {
+            matches += markers.count(token);
+            unmistakable = unmistakable || strong.count(token) != 0;
+            token.clear();
+        }
+    }
+    return matches >= 2 || unmistakable;
+}
+
 bool plausible(const std::string& input, const std::string& answer, bool to_english) {
     if (answer.empty() || comparable(input) == comparable(answer)) return false;
-    return to_english ? !contains_hindi(answer) : contains_hindi(answer);
+    return to_english ? !contains_hindi(answer) && !looks_like_roman_hindi(answer) : contains_hindi(answer);
 }
 
 size_t words(const std::string& text) {
@@ -140,6 +166,8 @@ std::string fetch_segment(const std::string& text, bool to_english) {
 }  // namespace
 
 std::string MyMemoryAdapter::translate(const std::string& text, bool to_english) {
+    if (to_english && !contains_hindi(text))
+        throw std::runtime_error("Could not read the Hindi text. Try another spelling.");
     std::string result;
     for (size_t start = 0; start < text.size();) {
         const auto end = segment_end(text, start);

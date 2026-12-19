@@ -21,3 +21,5 @@ frontend/dist/
 data/
 
 backend/build-linux/
+
+backend/db/*.sqlite3*

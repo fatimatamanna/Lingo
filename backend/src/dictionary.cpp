@@ -35,6 +35,32 @@ std::string key(std::string_view value) {
     return result;
 }
 
+// A spelling or inflection reference is useful metadata, but is not a definition.
+std::optional<std::string> definition_reference(std::string_view definition) {
+    const auto normalized = key(definition);
+    const auto marker = normalized.find(" of ");
+    if (marker == std::string::npos) return std::nullopt;
+    const auto prefix = normalized.substr(0, marker);
+    const bool spelling_reference = prefix == "form" || prefix == "variant" || prefix == "synonym" ||
+        prefix == "nuqtaless form" || prefix == "alternative form" || prefix == "alternative spelling" ||
+        prefix == "variant spelling" || prefix == "misspelling" || prefix == "pronunciation variant";
+    const auto start = normalized.find_first_not_of(' ', marker + 4);
+    if (start == std::string::npos) return spelling_reference ? std::optional<std::string>{""} : std::nullopt;
+    // Grammatical references don't establish the translated meaning of that
+    // particular inflection. Leave them out of the vocabulary deck.
+    const bool hindi_target = normalized.size() >= start + 3 && static_cast<unsigned char>(normalized[start]) == 0xe0 &&
+        (static_cast<unsigned char>(normalized[start + 1]) == 0xa4 || static_cast<unsigned char>(normalized[start + 1]) == 0xa5);
+    if (!spelling_reference) {
+        const auto grammar = {"inflection", "plural", "singular", "indicative", "subjunctive", "imperative", "participle",
+                              "feminine", "masculine", "conjunctive", "combining", "dative", "genitive", "abbreviation", "initialism"};
+        if (hindi_target && std::any_of(grammar.begin(), grammar.end(), [&](const char* label) { return prefix.find(label) != std::string::npos; }))
+            return std::string{};
+        return std::nullopt;
+    }
+    const auto end = normalized.find_first_of(" (,;:\r\n", start);
+    return normalized.substr(start, end - start);
+}
+
 std::pair<std::string, std::string> example_pair(std::string sentence) {
     // HinglishKosh appends some English translations in parentheses.
     const auto start = sentence.find(" (");
@@ -104,13 +130,15 @@ struct Dictionary::Data {
     };
     std::vector<SearchEntry> entries;
     PracticeDeck deck{std::vector<PracticeWord>{}};
+    std::unordered_map<std::string, PracticeWord> legacy_sentences;
     std::unordered_map<std::string, std::string> to_english, to_hindi;
+    std::unordered_map<std::string, std::string> roman_to_hindi;
 };
 
-Dictionary::Dictionary() : data_(std::make_unique<Data>()) {
-    const std::filesystem::path path("data/hinglish_dictionary_v1_safe.json");
+Dictionary::Dictionary(const std::string& dataset_path) : data_(std::make_unique<Data>()) {
+    const std::filesystem::path path(dataset_path.empty() ? "data/hinglish_dictionary_v1_safe.json" : dataset_path);
     std::ifstream file(path);
-    if (!file) file.open(std::filesystem::path("..") / path);
+    if (!file && dataset_path.empty()) file.open(std::filesystem::path("..") / path);
     if (!file) throw std::runtime_error("Could not open the HinglishKosh dictionary.");
 
     // Prefer short learner-friendly equivalents over full dictionary definitions.
@@ -127,10 +155,22 @@ Dictionary::Dictionary() : data_(std::make_unique<Data>()) {
         data_->to_hindi.emplace(english, hindi);
     }
     const auto document = Json::parse(file);
+    const auto& records = document.at("dictionary");
+    std::unordered_map<std::string, std::string> definitions;
+    for (const auto& value : records) {
+        auto english = text(value, "definition_en");
+        if (!english.empty() && !definition_reference(english))
+            definitions.emplace(key(text(value, "word_hindi")), std::move(english));
+    }
     std::vector<PracticeWord> deck_words;
-    for (const auto& value : document.at("dictionary")) {
+    for (const auto& value : records) {
         PracticeWord word{text(value, "word_hindi"), text(value, "word_hinglish_roman"), text(value, "definition_en"), {}, {}};
         if (word.hindi.empty() || word.romanized.empty()) continue;
+        const bool had_english = !word.english.empty();
+        if (const auto reference = definition_reference(word.english)) {
+            const auto found = definitions.find(*reference);
+            word.english = found == definitions.end() ? "" : found->second;
+        }
         DictionaryEntry entry{word, {}, text(value, "definition_hi"), text(value, "definition_hinglish")};
         for (auto& raw : examples(value)) {
             auto [sentence, meaning] = example_pair(std::move(raw));
@@ -151,11 +191,17 @@ Dictionary::Dictionary() : data_(std::make_unique<Data>()) {
         const auto hindi = key(word.hindi);
         const auto roman = key(word.romanized);
         const auto english = key(word.english);
+        data_->roman_to_hindi.emplace(roman, word.hindi);
         if (!english.empty()) {
             data_->to_english.emplace(hindi, word.english);
             data_->to_english.emplace(roman, word.english);
             data_->to_hindi.emplace(english, word.hindi);
             if (!word.sentence.empty()) deck_words.push_back(word);
+        }
+        // Entries filtered from future random draws may still be completed
+        // in older accounts. Keep their usable sentence examples available.
+        else if (had_english && !word.sentence.empty()) {
+            data_->legacy_sentences.emplace(word.hindi, word);
         }
         if (!entry.word.sentence_meaning.empty()) {
             data_->to_english.emplace(key(entry.example), entry.word.sentence_meaning);
@@ -170,6 +216,51 @@ Dictionary::Dictionary() : data_(std::make_unique<Data>()) {
 Dictionary::~Dictionary() = default;
 
 const PracticeDeck& Dictionary::deck() const { return data_->deck; }
+
+const PracticeWord* Dictionary::sentence_word(const std::string& id) const {
+    const auto exercise = data_->deck.review(id, {});
+    if (!exercise.empty()) return exercise.front();
+    const auto found = data_->legacy_sentences.find(id);
+    return found == data_->legacy_sentences.end() ? nullptr : &found->second;
+}
+
+std::string Dictionary::hindi_script(std::string_view input) const {
+    // Popular Roman spellings of grammatical words often differ from the
+    // dictionary's transliterations (and may collide with unrelated nouns).
+    static const std::unordered_map<std::string, std::string> common{
+        {"main", u8"मैं"}, {"mai", u8"मैं"}, {"mein", u8"में"}, {"me", u8"में"},
+        {"hu", u8"हूँ"}, {"hun", u8"हूँ"}, {"hoon", u8"हूँ"}, {"hum", u8"हम"}, {"ham", u8"हम"},
+        {"hai", u8"है"}, {"hain", u8"हैं"}, {"ho", u8"हो"}, {"tha", u8"था"}, {"thi", u8"थी"}, {"the", u8"थे"},
+        {"tum", u8"तुम"}, {"aap", u8"आप"}, {"mujhe", u8"मुझे"}, {"mujhko", u8"मुझको"},
+        {"mera", u8"मेरा"}, {"meri", u8"मेरी"}, {"mere", u8"मेरे"}, {"tera", u8"तेरा"},
+        {"aaj", u8"आज"}, {"kal", u8"कल"}, {"ab", u8"अब"}, {"khush", u8"खुश"},
+        {"bahut", u8"बहुत"}, {"bohot", u8"बहुत"}, {"bhot", u8"बहुत"},
+        {"nahi", u8"नहीं"}, {"nahin", u8"नहीं"}, {"nhi", u8"नहीं"}, {"haan", u8"हाँ"},
+        {"kya", u8"क्या"}, {"kyun", u8"क्यों"}, {"kyu", u8"क्यों"}, {"kaise", u8"कैसे"},
+        {"kaisa", u8"कैसा"}, {"kaisi", u8"कैसी"}, {"kahan", u8"कहाँ"}, {"kab", u8"कब"},
+        {"aur", u8"और"}, {"bhi", u8"भी"}, {"se", u8"से"}, {"ko", u8"को"},
+        {"ka", u8"का"}, {"ki", u8"की"}, {"ke", u8"के"}, {"par", u8"पर"}, {"pe", u8"पे"},
+        {"gaya", u8"गया"}, {"gayi", u8"गई"}, {"gaye", u8"गए"}, {"raha", u8"रहा"},
+        {"rahi", u8"रही"}, {"rahe", u8"रहे"}, {"ban", u8"बन"}, {"kar", u8"कर"},
+        {"karo", u8"करो"}, {"karna", u8"करना"}, {"chahiye", u8"चाहिए"},
+        {"farz", u8"फ़र्ज़"}, {"paani", u8"पानी"}, {"pani", u8"पानी"}, {"kitab", u8"किताब"}
+    };
+    const auto letter = [](unsigned char ch) { return (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z'); };
+    std::string result;
+    for (std::size_t i = 0; i < input.size();) {
+        if (!letter(input[i])) { result.push_back(input[i++]); continue; }
+        auto end = i + 1;
+        while (end < input.size() && letter(input[end])) ++end;
+        const auto token = key(input.substr(i, end - i));
+        const auto alias = common.find(token);
+        const auto dictionary_word = data_->roman_to_hindi.find(token);
+        if (alias != common.end()) result += alias->second;
+        else if (dictionary_word != data_->roman_to_hindi.end()) result += dictionary_word->second;
+        else result.append(input.substr(i, end - i)); // Preserve code-switched English words.
+        i = end;
+    }
+    return result;
+}
 
 DictionaryMatches Dictionary::search(std::string_view query, std::string_view mode) const {
     const auto needle = key(query);

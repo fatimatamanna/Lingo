@@ -2,9 +2,9 @@
 
 ## Practice and history
 
-The Practice page reuses the pronunciation recorder, Whisper adapter, practice deck, and browser progress. The learning side shows Roman Hindi and the meaning. The speaking side shows Devanagari and plays the same Hindi audio. The word advances only when the recognized text matches and the mean Whisper text-token confidence exceeds 90%. Confidence stays on the server and measures recognition confidence.
+The Practice page reuses the pronunciation recorder, Whisper adapter, practice deck, and account progress. The learning side shows Roman Hindi and the meaning. The speaking side shows Devanagari and plays the same Hindi audio. Each word has a passing threshold based on its normalized Hindi character count: up to 4 characters require 75%, 5–6 require 70%, 7–9 require 65%, and 10 or more require 60%. Whisper transcribes Hindi without translation. Roman Hindi spellings are compared with allowance for common transcription variants. The score measures text similarity; Whisper confidence is a separate recognition measurement.
 
-After each fill-in-the-blank answer, the learner can hear and record the completed sentence and read its English meaning. The app uses a dictionary-supplied meaning where one exists. Other examples can be translated through the local provider. Sentence recording is optional.
+Every completed vocabulary word is available in Sentence Practice. The Fill in the blank link on Practice opens that word in the Sentence Practice tab. Learners can switch between fill-in-the-blank and spoken-sentence exercises, search completed words in English, Hindi or Roman Hindi, and practice them independently. Older completed words load their examples from the dictionary. Both activity types save attempts in the same account history.
 
 History sorts missed words by mistakes, speaking attempts, or total recorded time. Older entries keep their existing counts. Recording statistics accumulate from the first run of this update. A replay has its own saved slot and preserves the random lesson.
 

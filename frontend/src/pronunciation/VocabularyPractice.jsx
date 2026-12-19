@@ -1,46 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import PronunciationPractice from './PronunciationPractice.jsx'
-import SentencePracticeCard from './SentencePracticeCard.jsx'
-import { playHindi, stopAudio } from './audio.js'
-import { datasetClue, onlineClue, sentenceExercise } from './sentenceClue.js'
 import { wordFeedback } from './feedback.js'
-import { passed, historyForApi, recordAttempt, rememberSentence, request, selectWord, updateProgress, watchProgress } from './progress.js'
+import { hasEnglishMeaning, wordPassScore, passMark, passed, recordAttempt, request, selectWord, sentencePracticeLink, updateProgress, watchProgress } from './progress.js'
+import { translateText } from '../translation.js'
 
-function EnglishClue({ exercise }) {
-  const local = datasetClue(exercise)
-  const [clue, setClue] = useState(local)
-  const [error, setError] = useState('')
-  const pending = useRef(null)
-  useEffect(() => {
-    if (local) return
-    let active = true
-    pending.current ??= onlineClue(exercise)
-    pending.current.then(value => {
-      if (active) setClue(value)
-    }).catch(() => {
-      if (active) setError('English clue unavailable. You can still choose an answer.')
-    })
-    return () => { active = false }
-  }, [exercise, local])
-  return <p className="mb-5 text-base text-gray-700" lang="en" role="status">
-    {clue || error || 'Loading English clue…'}
-  </p>
+async function recoverMeaning(active, signal) {
+  if (!active || hasEnglishMeaning(active.word.english)) return active
+  try {
+    const { words } = await request('dictionary', { query: active.word.hindi, mode: 'hindi' }, { signal })
+    const exact = words.find(word => word.hindi === active.word.hindi && hasEnglishMeaning(word.english))
+    const english = exact?.english ?? (await translateText(active.word.hindi, 'hi-en')).translation
+    if (hasEnglishMeaning(english)) return { ...active, word: { ...active.word, english } }
+  } catch { /* Keep the lesson available if meaning lookup is temporarily unavailable. */ }
+  return active
 }
 
-function ListenToBlank({ sentence, busy }) {
-  const [status, setStatus] = useState('')
-  useEffect(() => () => stopAudio(), [])
-  return (
-    <div className="mb-5 space-y-2">
-      <button type="button" disabled={busy} onClick={() => playHindi(sentence.replace('____', '…'), setStatus)}>
-        Listen to sentence
-      </button>
-      {status && <p role="status">{status}</p>}
-    </div>
-  )
-}
-
-export default function VocabularyPractice({ reviewId = '' }) {
+export default function VocabularyPractice({ reviewId = '', userId }) {
   const slot = reviewId ? 'replay' : 'active'
   const [progress, setProgress] = useState(null)
   const [busy, setBusy] = useState(true)
@@ -57,15 +32,20 @@ export default function VocabularyPractice({ reviewId = '' }) {
       setError('')
     })
     async function open(current) {
-      if (!reviewId) return current.active ? current : selectWord(current, controller.signal)
-      if (current.replay?.word.id === reviewId && current.replay.stage !== 'complete') return current
+      if (!reviewId || (current.replay?.word.id === reviewId && current.replay.stage !== 'complete')) {
+        const selected = !reviewId && !current.active ? await selectWord(current, controller.signal) : current
+        let recovered = await recoverMeaning(selected[slot], controller.signal)
+        // Older accounts may still have an open sentence exercise in Practice.
+        if (recovered?.stage === 'sentences') recovered = { ...recovered, stage: 'prepare' }
+        return recovered === selected[slot] ? selected : { ...selected, [slot]: recovered }
+      }
       if (!(Object.hasOwn(current.history, reviewId) && current.history[reviewId].mistakes > 0)) {
         throw new Error('Choose a word from your practice history.')
       }
       const review = await request('review', { word: reviewId, history: {} }, { signal: controller.signal })
-      return { ...current, replay: { word: review.exercises[0], stage: 'learn' } }
+      return { ...current, replay: await recoverMeaning({ word: review.exercises[0], stage: 'learn' }, controller.signal) }
     }
-    updateProgress(null, open, controller.signal)
+    updateProgress(null, open, controller.signal, userId)
       .then((updated) => { if (updated) setProgress(updated) })
       .catch((failure) => { if (!controller.signal.aborted) setError(failure.message) })
       .finally(() => { if (!controller.signal.aborted) setBusy(false) })
@@ -73,7 +53,7 @@ export default function VocabularyPractice({ reviewId = '' }) {
       controller.abort()
       unwatch()
     }
-  }, [reviewId])
+  }, [reviewId, slot, userId])
 
   async function commit(change) {
     if (pending.current) return
@@ -90,7 +70,7 @@ export default function VocabularyPractice({ reviewId = '' }) {
         message = result.message || ''
         graded = result.evaluation ?? null
         return result.progress
-      })
+      }, undefined, userId)
       setProgress(updated)
       setFeedback(message)
       setEvaluation(graded)
@@ -109,49 +89,25 @@ export default function VocabularyPractice({ reviewId = '' }) {
     })
   }
 
-  function checkRecording(pcm, sentence = false) {
+  function checkRecording(pcm) {
     return commit(async (current, active) => {
-      const word = sentence ? sentenceExercise(active.review.exercises[active.index]) : active.word
-      const target = sentence ? word.sentence.replace('____', () => word.hindi) : word.hindi
-      const path = `pronunciation?word=${encodeURIComponent(target)}${sentence ? '&kind=sentence' : `&romanized=${encodeURIComponent(word.romanized || '')}`}`
+      const word = active.word
+      const target = word.hindi
+      const path = `pronunciation?word=${encodeURIComponent(target)}&romanized=${encodeURIComponent(word.romanized || '')}`
       const result = await request(path, pcm, { raw: true })
       const { heard, score } = result
-      const correct = passed(result)
+      const threshold = passMark(result, target)
+      const correct = passed(result, target)
       if (!Number.isFinite(score)) throw new Error('No score received. Please record again.')
-      const advice = !sentence && !correct ? wordFeedback(word, heard || '') : null
       const updated = recordAttempt(current, word, correct, {
-        source: sentence ? 'Sentence Practice' : 'Practice',
+        source: 'Practice',
         answer: heard, target, score, audioMs: Math.round(pcm.byteLength / 32),
       })
-      const evaluation = { ...result, correct }
-      if (advice) return { progress: updated, message: advice, evaluation }
-      if (correct && !sentence) {
+      const evaluation = { ...result, correct, threshold }
+      if (correct) {
         return { evaluation, progress: { ...updated, [slot]: { ...active, stage: 'prepare' } } }
       }
-      return {
-        progress: updated, evaluation,
-        message: correct ? 'Sentence recognized!' : heard
-          ? `Heard “${heard.trim()}”. Try the whole sentence again at a steady pace.`
-          : 'No speech was detected. Try recording again.',
-      }
-    })
-  }
-
-  function startSentences() {
-    return commit(async (current, active) => {
-      const review = await request('review', { word: active.word.id, history: reviewId ? {} : historyForApi(current) })
-      return { progress: { ...current, [slot]: { ...active, stage: 'sentences', review, index: 0 } } }
-    })
-  }
-
-  function answerSentence(choice) {
-    return commit((current, active) => {
-      const exercise = sentenceExercise(active.review.exercises[active.index])
-      if (choice.id !== exercise.id) {
-        return { progress: recordAttempt(current, exercise, false, { source: 'Fill in the blank', answer: choice.hindi }), message: 'Try another word for this sentence.' }
-      }
-      const graded = recordAttempt(current, exercise, true, { source: 'Fill in the blank', answer: choice.hindi })
-      return { progress: { ...rememberSentence(graded, exercise), [slot]: { ...active, filled: true } } }
+      return { progress: updated, evaluation, message: wordFeedback(word, heard || '') }
     })
   }
 
@@ -159,29 +115,13 @@ export default function VocabularyPractice({ reviewId = '' }) {
     return commit(async (current, active) => {
       const id = active.word.id
       const history = { ...current.history, [id]: { ...current.history[id], completed: true } }
-      return { progress: await selectWord({ ...current, history }) }
-    })
-  }
-
-  function continueSentence() {
-    return commit((current, active) => {
-      if (active.index + 1 < active.review.exercises.length) {
-        return { progress: { ...current, [slot]: { ...active, index: active.index + 1, filled: false } } }
-      }
-      const id = active.word.id
-      return {
-        progress: {
-          ...current,
-          [slot]: { word: active.word, stage: 'complete' },
-          history: { ...current.history, [id]: { ...current.history[id], completed: true } },
-        },
-      }
+      const selected = await selectWord({ ...current, history })
+      const recovered = await recoverMeaning(selected.active)
+      return { progress: recovered === selected.active ? selected : { ...selected, active: recovered } }
     })
   }
 
   const active = progress?.[slot]
-  const rawExercise = active?.review?.exercises[active.index]
-  const exercise = useMemo(() => sentenceExercise(rawExercise), [rawExercise])
   const practicingWord = active?.stage === 'learn' || active?.stage === 'pronounce'
   const learning = active?.stage === 'learn'
   const stepLabel = learning ? 'Listen and practice' : practicingWord ? 'Say the word' : 'Use the word in context'
@@ -191,7 +131,7 @@ export default function VocabularyPractice({ reviewId = '' }) {
       <h1 id="practice-heading" className="page-heading">{reviewId ? 'Word review' : 'Pronunciation Practice'}</h1>
       {active && active.stage !== 'complete' && (
         <div className="space-y-2">
-          <p id="lesson-stage" className="text-sm font-semibold text-slate-700">{stepLabel}</p>
+          <div className="flex justify-between gap-3 text-sm font-semibold text-slate-700"><p id="lesson-stage">{stepLabel}</p>{practicingWord && !evaluation && <p>Pass mark: {wordPassScore(active.word.hindi)}%</p>}</div>
           <progress aria-labelledby="lesson-stage" className="lesson-progress" max={2} value={practicingWord ? 1 : 2} />
         </div>
       )}
@@ -206,82 +146,47 @@ export default function VocabularyPractice({ reviewId = '' }) {
       )}
       {active?.stage === 'prepare' && (
         <div className="practice-card space-y-4">
-          <p className="text-xl font-bold text-violet-950" role="status">
+          <p className="text-xl font-bold text-rose-950" role="status">
             Good match for “<span lang="hi">{active.word.hindi}</span>”! {!reviewId && 'You’re ready for the next word.'}
           </p>
           <div className="flex flex-wrap justify-center gap-2">
             {!reviewId && <button className="primary" type="button" disabled={busy} onClick={nextWord}>Next word</button>}
-            <button type="button" disabled={busy} onClick={startSentences}>Fill in the blanks</button>
+            {reviewId && <a className="action" href="#history">Back to history</a>}
+            <a className="action" href={sentencePracticeLink(active.word.id, 'fill')}>Fill in the blank</a>
           </div>
         </div>
       )}
-      {exercise && !active.filled && (
-        <article className="practice-card">
-          <p className="text-sm font-medium text-violet-800">Sentence {active.index + 1} of {active.review.exercises.length}</p>
-          <h2 className="mt-2 font-semibold">Choose the word that completes the sentence</h2>
-          <p className="my-5 text-2xl leading-relaxed text-violet-950" lang="hi">{exercise.sentence}</p>
-          <ListenToBlank key={exercise.id + exercise.sentence} sentence={exercise.sentence} busy={busy} />
-          <EnglishClue key={exercise.id + exercise.sentence} exercise={exercise} />
-          <div className="flex flex-wrap justify-center gap-2">
-            {active.review.choices.map((choice) => (
-              <button type="button" key={choice.id} disabled={busy} onClick={() => answerSentence(choice)}>
-                <span lang="hi">{choice.hindi}</span> <span>({choice.romanized})</span>
-              </button>
-            ))}
-          </div>
-          {!reviewId && <button className="mt-5" type="button" disabled={busy} onClick={nextWord}>Back to word practice</button>}
-        </article>
-      )}
-      {exercise && active.filled && (
-        <>
-          <div className="panel space-y-3 text-center">
-          <p className="text-sm text-gray-600">Recording is optional. This sentence is saved in Sentence Practice.</p>
-          <div className="flex flex-wrap justify-center gap-2">
-            {active.index + 1 < active.review.exercises.length ? (
-              <button className="primary" type="button" disabled={busy} onClick={continueSentence}>Next sentence</button>
-            ) : (
-              <button className="primary" type="button" disabled={busy} onClick={reviewId ? continueSentence : nextWord}>
-                {reviewId ? 'Finish review' : 'Back to word practice'}
-              </button>
-            )}
-            {!reviewId && active.index + 1 < active.review.exercises.length && (
-              <button type="button" disabled={busy} onClick={nextWord}>Back to word practice</button>
-            )}
-          </div>
-          </div>
-          <SentencePracticeCard key={exercise.id} exercise={exercise} busy={busy} feedback={feedback}
-            onRecording={(pcm) => checkRecording(pcm, true)} />
-        </>
-      )}
       {active?.stage === 'complete' && (
         <div className="practice-card space-y-4">
-          <p className="text-xl font-bold text-violet-950" role="status">{reviewId ? 'Review complete!' : 'Lesson complete!'}</p>
+          <p className="text-xl font-bold text-rose-950" role="status">{reviewId ? 'Review complete!' : 'Lesson complete!'}</p>
           {reviewId ? <a className="action primary" href="#history">Back to history</a> : (
             <button className="primary" type="button" disabled={busy} onClick={nextWord}>Next word</button>
           )}
         </div>
       )}
-      {feedback && !practicingWord && !active?.filled && <p className="notice" role="status">{feedback}</p>}
       {evaluation && typeof evaluation.score === 'number' && (
-    <div className="bg-violet-50 rounded-2xl p-6 space-y-4">
+    <div className="panel space-y-4">
 
-        <h2 className="text-xl font-bold text-violet-950">
-            Your Practice Results
+        <h2 className="text-xl font-bold text-rose-950">
+            Practice result
         </h2>
 
         <div className="flex justify-between items-center">
-            <span>Text match score</span>
-            <span className="text-3xl font-bold text-violet-700">
+            <span>Match score</span>
+            <span className="text-3xl font-bold text-rose-700">
                 {evaluation.score}%
             </span>
         </div>
 
-        <div className="w-full bg-violet-100 rounded-full h-3">
+        <div className="relative w-full bg-rose-100 rounded-full h-3" role="meter" aria-label="Hindi transcript match" aria-valuemin={0} aria-valuemax={100} aria-valuenow={evaluation.score}>
             <div
-                className="bg-violet-600 rounded-full h-3"
+                className="bg-rose-600 rounded-full h-3"
                 style={{ width: `${evaluation.score}%` }}
             />
+            <div className="absolute top-0 h-3 w-0.5 bg-slate-900" style={{ left: `${evaluation.threshold}%` }} />
         </div>
+
+        <p className="text-sm font-semibold">{evaluation.correct ? 'Passed · ' : 'Try again · '}Pass mark: {evaluation.threshold}%</p>
 
         <p>
             <strong>Recognized:</strong>{' '}

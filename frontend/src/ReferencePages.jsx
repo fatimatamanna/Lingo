@@ -31,10 +31,10 @@ export function DictionaryPage() {
           matches.suggested = true
         }
       }
-      setResult(matches)
+      setResult({ ...matches, words: [...new Map(matches.words.map(word => [word.id, word])).values()] })
     } catch (failure) {
       setError(failure.message === 'The local dictionary is unavailable.'
-        ? 'The dictionary couldn’t load. Your spelling hasn’t been checked. Try Search again once the local dictionary is available.'
+        ? 'Dictionary unavailable. Please try again.'
         : failure.message)
     } finally {
       setBusy(false)
@@ -69,8 +69,8 @@ export function DictionaryPage() {
           <ul className="space-y-3">
             {result.words.map((word) => (
               <li key={word.id} className="panel">
-                <h2 className="text-2xl font-bold text-violet-950" lang="hi">{word.hindi}</h2>
-                <p className="text-sm font-medium text-violet-800" lang="hi-Latn">{word.romanized}</p>
+                <h2 className="text-2xl font-bold text-rose-950" lang="hi">{word.hindi}</h2>
+                <p className="text-sm font-medium text-rose-800" lang="hi-Latn">{word.romanized}</p>
                 {word.english ? <p className="mt-2">{word.english}</p> : (
                   <div className="mt-2 space-y-1">
                     {word.definition_hi && <p lang="hi">{word.definition_hi}</p>}
@@ -95,14 +95,12 @@ export function DictionaryPage() {
 
 export function TranslationPage() {
   const [text, setText] = useState('')
-  const [direction, setDirection] = useState('auto')
+  const [direction, setDirection] = useState('hi-en')
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const effectiveDirection = direction === 'auto'
-    ? (/[\u0900-\u097f]/u.test(text) ? 'hi-en' : 'en-hi')
-    : direction
+  const effectiveDirection = direction
 
   async function translate(event) {
     event.preventDefault()
@@ -121,30 +119,28 @@ export function TranslationPage() {
   return (
     <section className="practice w-full space-y-4" aria-labelledby="translate-heading">
       <h1 id="translate-heading" className="page-heading">Translate</h1>
-      <p className="text-sm text-slate-600">Translate words and sentences using the free MyMemory service. Your text is sent online for translation. Daily limits apply.</p>
-      <form onSubmit={translate} className="panel space-y-3">
+      <form onSubmit={translate} className="panel translation-form space-y-4">
         <label className="flex flex-wrap items-center gap-3 text-sm font-semibold">
           Direction
           <select className="field" value={direction}
             onChange={(event) => { setDirection(event.target.value); setError(''); setResult(null) }} disabled={busy}>
-            <option value="auto">Auto (Hindi script or English)</option>
             <option value="hi-en">Hindi or Roman Hindi to English</option>
             <option value="en-hi">English to Hindi</option>
           </select>
         </label>
-        <label htmlFor="translation-text" className="block text-sm font-semibold">Text to translate</label>
-        <textarea id="translation-text" className="field block w-full resize-y"
+        <div className="translation-grid">
+          <label className="translation-input" htmlFor="translation-text"><span>{effectiveDirection === 'hi-en' ? 'Hindi' : 'English'}</span>
+        <textarea id="translation-text" className="field block w-full resize-y" placeholder="Enter text"
           disabled={busy} value={text} onChange={(event) => { setText(event.target.value); setResult(null); setError('') }} maxLength={1300} rows={4} required lang={effectiveDirection === 'hi-en' ? 'hi' : 'en'} />
+          </label>
+          <div className="translation-output" role="status">
+            <h2>{effectiveDirection === 'hi-en' ? 'English' : 'Hindi'}</h2>
+            <p className="whitespace-pre-wrap break-words" lang={effectiveDirection === 'hi-en' ? 'en' : 'hi'}>{busy ? 'Translating…' : result?.translation || 'Translation'}</p>
+          </div>
+        </div>
         <button className="primary" disabled={busy || !text.trim()}>Translate</button>
       </form>
-      {busy && <p role="status">Translating…</p>}
       {error && <p className="notice" role="alert">{error}</p>}
-      {result && (
-        <div className="notice" role="status">
-          <h2 className="font-semibold">{result.source === 'mymemory' ? 'MyMemory translation' : 'Machine translation'}</h2>
-          <p className="mt-2 text-lg whitespace-pre-wrap break-words" lang={effectiveDirection === 'hi-en' ? 'en' : 'hi'}>{result.translation}</p>
-        </div>
-      )}
     </section>
   )
 }

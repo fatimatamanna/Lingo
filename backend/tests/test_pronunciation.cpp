@@ -107,3 +107,20 @@ TEST(PronunciationTest, PunctuationOnly) {
     EXPECT_EQ(result.score, 0);
     EXPECT_FALSE(result.matched);
 }
+
+TEST(PronunciationTest, RomanHindiSpellingVariantsCanPass) {
+    PronunciationEvaluator evaluator;
+    EXPECT_GE(evaluator.evaluateRomanized("anumey", "Anomeya").score, PronunciationEvaluator::wordPassScore(u8"अनुमेय"));
+    EXPECT_GE(evaluator.evaluateRomanized("anumey", "Anomea").score, PronunciationEvaluator::wordPassScore(u8"अनुमेय"));
+    EXPECT_EQ(evaluator.evaluateRomanized("paani", "pani").score, 100);
+    EXPECT_LT(evaluator.evaluateRomanized("kal", "kul").score, PronunciationEvaluator::wordPassScore(u8"कल"));
+    EXPECT_LT(evaluator.evaluateRomanized("anumey", "computer").score, PronunciationEvaluator::wordPassScore(u8"अनुमेय"));
+}
+
+TEST(PronunciationTest, WordPassMarkDependsOnHindiLength) {
+    EXPECT_EQ(PronunciationEvaluator::wordPassScore(u8"घर"), 75);
+    EXPECT_EQ(PronunciationEvaluator::wordPassScore(u8" पानी। "), 75);
+    EXPECT_EQ(PronunciationEvaluator::wordPassScore(u8"अनुमेय"), 70);
+    EXPECT_EQ(PronunciationEvaluator::wordPassScore(u8"धन्यवाद"), 65);
+    EXPECT_EQ(PronunciationEvaluator::wordPassScore(u8"अंतरराष्ट्रीय"), 60);
+}
