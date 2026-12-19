@@ -19,6 +19,8 @@ endif()
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
 include(FetchContent)
+find_package(SQLite3 3.38 REQUIRED)
+find_package(OpenSSL REQUIRED)
 
 # --- cpp-httplib (HTTP server) -----------------------------------------------
 # Enable HTTPS for the translation adapter when OpenSSL is installed.
@@ -55,7 +57,7 @@ if(APPLE)
 endif()
 
 # --- lingo_core: everything except main(), shared by server and tests --------
-file(GLOB LINGO_CORE_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp)
+file(GLOB LINGO_CORE_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp ${CMAKE_CURRENT_SOURCE_DIR}/endpoints/*.cpp)
 list(REMOVE_ITEM LINGO_CORE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
 
 add_library(lingo_core STATIC ${LINGO_CORE_SOURCES})
@@ -65,7 +67,7 @@ target_include_directories(lingo_core PUBLIC
 target_link_libraries(lingo_core PUBLIC
   httplib::httplib
   nlohmann_json::nlohmann_json
-  whisper)
+  whisper SQLite::SQLite3 OpenSSL::Crypto)
 
 # --- lingo_server ------------------------------------------------------------
 add_executable(lingo_server src/main.cpp)

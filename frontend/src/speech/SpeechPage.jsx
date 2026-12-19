@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { mockWords } from '../pronunciation/mockWords.js'
 import PronunciationPractice from '../pronunciation/PronunciationPractice.jsx'
-import { PASS_SCORE, passed, recordAttempt, request, updateProgress } from '../pronunciation/progress.js'
+import { wordPassScore, passMark, passed, recordAttempt, request, updateProgress } from '../pronunciation/progress.js'
 import MicRecorder from './MicRecorder.jsx'
 
 // Speak a word -> whisper.cpp transcribes it -> Diya's evaluator scores it.
@@ -14,7 +14,7 @@ export default function SpeechPage({ pronunciation, reviewId }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const source = pronunciation ? 'Pronunciation' : 'Speak'
-  const canAdvance = !busy && evaluation && passed(evaluation)
+  const canAdvance = !busy && evaluation && passed(evaluation, word.hindi)
 
   function beginAttempt() {
     setEvaluation(null)
@@ -27,10 +27,10 @@ export default function SpeechPage({ pronunciation, reviewId }) {
     setError('')
     try {
       if (!Number.isFinite(result?.score)) throw new Error('No score received. Please record again.')
-      await updateProgress(null, current => recordAttempt(current, word, passed(result), {
+      await updateProgress(null, current => recordAttempt(current, word, passed(result, word.hindi), {
         source, score: result.score, answer: result.recognized, audioMs,
       }))
-      setEvaluation(result)
+      setEvaluation({ ...result, threshold: passMark(result, word.hindi) })
     } catch (failure) {
       setError('Result not saved. ' + failure.message)
     } finally {
@@ -62,9 +62,9 @@ export default function SpeechPage({ pronunciation, reviewId }) {
   return (
     <section className="mx-auto max-w-xl" aria-labelledby="speak-heading">
       <h1 id="speak-heading" className="mb-2 text-3xl font-bold">{pronunciation ? 'Pronunciation' : 'Speak Hindi'}</h1>
-      <p className="mb-6 text-gray-500">{mode === 'free' ? 'Free speech is transcribed without a score.' : `Score ${PASS_SCORE}% or higher to continue. Scored answers are saved in this browser.`}</p>
+      {!evaluation && mode === 'word' && <p className="mb-6 text-gray-500">Pass mark: {wordPassScore(word.hindi)}%</p>}
 
-      {!pronunciation && <div className="mb-6 inline-flex rounded-xl bg-violet-50 p-1" role="tablist" aria-label="Speaking mode">
+      {!pronunciation && <div className="mb-6 inline-flex rounded-xl bg-rose-50 p-1" role="tablist" aria-label="Speaking mode">
         {[
           ['word', 'Say a word'],
           ['free', 'Say anything'],
@@ -77,7 +77,7 @@ export default function SpeechPage({ pronunciation, reviewId }) {
             aria-selected={mode === id}
             onClick={() => switchMode(id)}
             className={`rounded-lg px-4 py-2 text-sm font-semibold ${
-              mode === id ? 'bg-white text-violet-900 shadow-sm' : 'text-violet-700 hover:bg-violet-100'
+              mode === id ? 'bg-white text-rose-900 shadow-sm' : 'text-rose-700 hover:bg-rose-100'
             }`}
           >
             {label}
@@ -97,10 +97,10 @@ export default function SpeechPage({ pronunciation, reviewId }) {
           {pronunciation ? (
             <PronunciationPractice key={word.id} word={word} onStart={beginAttempt} busy={busy} onRecording={checkRecording} />
           ) : <>
-          <div className="rounded-2xl bg-violet-50 p-8 text-center">
-            <p className="text-sm text-gray-500">SAY THIS WORD</p>
+          <div className="rounded-2xl bg-rose-50 p-8 text-center">
+            <p className="text-sm text-gray-500">Say the word</p>
             <h2 className="mt-4 text-5xl font-bold" lang="hi">{word.hindi}</h2>
-            <p className="mt-3 text-xl text-violet-800" lang="hi-Latn">{word.romanized}</p>
+            <p className="mt-3 text-xl text-rose-800" lang="hi-Latn">{word.romanized}</p>
             <p className="mt-1 text-gray-600">{word.english}</p>
           </div>
 
@@ -116,7 +116,7 @@ export default function SpeechPage({ pronunciation, reviewId }) {
             <button type="button" disabled={!canAdvance} onClick={() => goTo(index - 1)} className="flex-1 rounded-lg border p-3 disabled:opacity-50">
               Previous
             </button>
-            <button type="button" disabled={!canAdvance} onClick={() => goTo(index + 1)} className="flex-1 rounded-lg bg-violet-600 p-3 text-white disabled:opacity-50">
+            <button type="button" disabled={!canAdvance} onClick={() => goTo(index + 1)} className="flex-1 rounded-lg bg-rose-600 p-3 text-white disabled:opacity-50">
               {canAdvance ? 'Next word' : 'Match the word to continue'}
             </button>
           </div>
@@ -139,10 +139,10 @@ function Feedback({ result }) {
   return (
     <div className="mt-6 rounded-xl border p-5" data-testid="feedback">
       <h3 className="text-xl font-bold">{passed(result) ? 'Good match!' : 'Mistake · Try again'}</h3>
-      <p className="my-4 text-4xl font-bold text-violet-600">{result.score}%</p>
-      <p className="text-gray-500">Text-match score</p>
+      <p className="my-4 text-4xl font-bold text-rose-600">{result.score}%</p>
+      <p className="text-gray-500">Match score</p>
       <div className="mt-3 h-2 rounded-full bg-gray-200">
-        <div className="h-2 rounded-full bg-violet-500" style={{ width: `${result.score}%` }} />
+        <div className="h-2 rounded-full bg-rose-500" style={{ width: `${result.score}%` }} />
       </div>
       <p className="mt-4">
         Expected: <span lang="hi">{result.expected}</span>
@@ -150,7 +150,7 @@ function Feedback({ result }) {
       <p>
         Recognized: <span lang="hi">{result.recognized || 'None'}</span>
       </p>
-      <p className="mt-3">{passed(result) ? 'You can continue.' : 'Listen again and aim for ' + PASS_SCORE + '% or higher.'}</p>
+      <p className="mt-3">Pass mark: {passMark(result)}%</p>
     </div>
   )
 }

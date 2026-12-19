@@ -20,6 +20,13 @@ public:
         const std::string& recognized
     ) const;
 
+    // Compare a Roman Hindi spelling with a Roman-script transcription.
+    EvaluationResult evaluateRomanized(const std::string& expected,
+                                       const std::string& recognized) const;
+
+    static int wordPassScore(const std::string& expected);
+    static constexpr int sentencePassScore = 85;
+
 private:
     static std::u32string normalize(
         const std::string& text

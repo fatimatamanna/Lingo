@@ -1,6 +1,11 @@
 #include "lingo/practice.h"
+#include "lingo/dictionary.h"
 
 #include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
 
 namespace lingo {
 namespace {
@@ -73,6 +78,34 @@ TEST(PracticeTextTest, UnlocksTheLessonOnlyAboveNinetyPercentForAMatchingWord) {
 TEST(PracticeTextTest, ComparesSpokenSentencesWithoutPunctuation) {
     EXPECT_TRUE(matches_spoken_sentence(u8"हाँ मुझे पानी दो", u8"हाँ, मुझे पानी दो।"));
     EXPECT_FALSE(matches_spoken_sentence(u8"मुझे पानी दो", u8"हाँ, मुझे पानी दो।"));
+}
+
+TEST(DictionaryTest, ResolvesSpellingReferencesAndNormalizesRomanHindi) {
+    using Json = nlohmann::json;
+    const auto path = std::filesystem::temp_directory_path() / ("lingo-dictionary-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".json");
+    const Json records = { {"dictionary", Json::array({
+        {{"word_hindi", u8"फर्ज"}, {"word_hinglish_roman", "pharj"}, {"definition_en", u8"nuqtaless form of फ़र्ज़ (farz)"}, {"example_sentence", u8"यह फर्ज है।"}},
+        {{"word_hindi", u8"फ़र्ज़"}, {"word_hinglish_roman", "farz"}, {"definition_en", "duty, obligation"}, {"example_sentence", u8"यह फ़र्ज़ है।"}},
+        {{"word_hindi", u8"किताबें"}, {"word_hinglish_roman", "kitaben"}, {"definition_en", u8"direct plural of किताब"}, {"example_sentence", u8"ये किताबें हैं।"}}
+    })} };
+    { std::ofstream file(path); file << records.dump(); }
+    const Dictionary catalog(path.string());
+    std::filesystem::remove(path);
+    const auto matches = catalog.search(u8"फर्ज", "hindi");
+    ASSERT_FALSE(matches.words.empty());
+    EXPECT_EQ(matches.words.front()->word.english, "duty, obligation");
+    EXPECT_EQ(catalog.translate_exact("pharj", true), std::optional<std::string>("duty, obligation"));
+    EXPECT_EQ(catalog.hindi_script("aaj mai khush hu"), u8"आज मैं खुश हूँ");
+    EXPECT_EQ(catalog.hindi_script("aaj mai khush hu!"), u8"आज मैं खुश हूँ!");
+    const auto* legacy_sentence = catalog.sentence_word(u8"किताबें");
+    ASSERT_NE(legacy_sentence, nullptr);
+    EXPECT_EQ(legacy_sentence->sentence, u8"ये ____ हैं।");
+    PracticeDeck::History history{{u8"फ़र्ज़", {true, 0}}};
+    std::mt19937 rng(42);
+    const auto* next = catalog.deck().next(history, rng);
+    ASSERT_NE(next, nullptr);
+    EXPECT_EQ(next->hindi, u8"फर्ज");
+    EXPECT_EQ(next->english, "duty, obligation");
 }
 
 }  // namespace

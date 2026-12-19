@@ -16,7 +16,7 @@ The central experience is a short lesson. A learner listens to a word, says it, 
 | Area | What the learner can do | Where to look |
 |---|---|---|
 | Home and navigation | Move between features using page links such as `#practice` | `frontend/src/Lingo.jsx`, `home/`, `layout/` |
-| Speak | Record Hindi and inspect the transcript | `frontend/src/speech/`, `backend/src/SpeechRoutes.cpp`, `SpeechRecognizer.cpp`, `AudioConverter.cpp` |
+| Speak | Record Hindi and inspect the transcript | `frontend/src/speech/`, `backend/endpoints/SpeechRoutes.cpp`, `SpeechRecognizer.cpp`, `AudioConverter.cpp` |
 | Pronunciation | Listen to a target, record an attempt and compare it with the target | `PronunciationPractice.jsx`, `pronunciation.cpp`, `PronunciationEvaluator.cpp` |
 | Practice | Learn a word, pronounce it, fill a sentence blank and say the sentence | `VocabularyPractice.jsx`, `microphone.js`, `feedback.js`, `backend/src/practice.cpp` |
 | Dictionary and Translate | Search in three writing forms and send a lookup into Hindi–English translation | `frontend/src/ReferencePages.jsx`, `backend/src/dictionary.cpp` |
